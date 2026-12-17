@@ -104,6 +104,13 @@ function legend(range) {
     ? `<span>${esc(range.label)}</span><span>${n2(range.min)}</span><span class="grad" aria-hidden="true"></span><span>${n2(range.max)} ${esc(range.unit)}</span>`
     : `<span>Cliquez sur un point pour voir ses mesures.</span>`;
 }
+// Change le profil affiché depuis la barre au-dessus du graphique (et le suit sur la carte)
+function pickProfile(k) {
+  const p = (S.profiles || []).find(x => x.k === k); if (!p || !S.sel) return;
+  S.sel = { ...S.sel, lat: p.lat, lon: p.lon, cast: k };
+  (S.view === 'fiche' ? S.fmap : S.map)?.select(S.sel);
+  renderPanel();
+}
 function select(s) {
   S.sel = s;
   renderMap(false);
@@ -172,17 +179,19 @@ async function renderPanel() {
   if (tok !== panelTok) return;
   R = R.filter(r => r.quality_flag !== 4);
 
-  let here = R, stationIdx = 0, nSt = 1, sameSpot = [];
+  let here = R, stationIdx = 0, nSt = 1, profs = [];
   if (c.kind === 'profile') {
-    const cast = castsOf(R);
-    const keys = [...new Set(R.map(cast))];
+    const cast = castsOf(R), first = new Map();
+    for (const r of R) { const k = cast(r); if (!first.has(k) || r.time < first.get(k).time) first.set(k, r); }
+    profs = [...first].map(([k, r]) => ({ k, lat: +r.lat, lon: +r.lon, t: r.time })).sort((a, b) => a.t < b.t ? -1 : 1);
+    const keys = profs.map(p => p.k);
     nSt = keys.length;
     const pk = key(S.sel.lat, S.sel.lon);
     const k = keys.includes(S.sel.cast) ? S.sel.cast : keys.find(x => x.startsWith(pk + '|')) || keys[0];
     stationIdx = keys.indexOf(k);
     here = R.filter(r => cast(r) === k);
-    sameSpot = keys.filter(x => x.split('|')[0] === k.split('|')[0]).map(x => ({ k: x, on: x === k, t: R.find(r => cast(r) === x).time }));
   }
+  S.profiles = profs;
   const vars = [...new Set(here.map(r => r.variable))].filter(v => S.cat[v]);
   if (!vars.includes(S.pv)) S.pv = vars[0];
   const V = S.cat[S.pv] || { label: S.pv, unit: '' };
@@ -200,7 +209,11 @@ async function renderPanel() {
       <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number ? ` (${esc(c.serial_number)})` : ''}</b></div>
       <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div>
     </div>
-    ${sameSpot.length > 1 ? `<p class="note">${sameSpot.length} profils au même endroit :</p><div class="seg" role="group" aria-label="Profil">${sameSpot.map((x, i) => `<button data-cast="${esc(x.k)}" aria-pressed="${x.on}">Profil ${i + 1} (${esc(fDT(x.t).split(' ').pop())})</button>`).join('')}</div>` : ''}
+    ${nSt > 1 ? `<div class="pbar" role="group" aria-label="Profil affiché">
+      <button data-pstep="-1" aria-label="Profil précédent" ${stationIdx ? '' : 'disabled'}>‹</button>
+      <select id="psel" aria-label="Choisir le profil">${profs.map((x, i) => `<option value="${esc(x.k)}"${i === stationIdx ? ' selected' : ''}>Profil ${i + 1} sur ${nSt} · ${esc(fDT(x.t))}</option>`).join('')}</select>
+      <button data-pstep="1" aria-label="Profil suivant" ${stationIdx < nSt - 1 ? '' : 'disabled'}>›</button>
+    </div>` : ''}
     <div class="seg" role="group" aria-label="Variable">${vars.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
     <div id="pchart" class="chart"></div>
     <p class="insight" id="insight"></p>
@@ -789,11 +802,12 @@ function wire() {
   });
   $('#clear').addEventListener('click', clearForm);
   $('#send').addEventListener('click', send);
+  document.addEventListener('change', e => { if (e.target.id === 'psel') pickProfile(e.target.value); });
   document.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.pv) { S.pv = d.pv; renderPanel(); }
-    else if (d.cast) { S.sel.cast = d.cast; renderPanel(); }
+    else if (d.pstep) { const i = S.profiles.findIndex(p => p.k === $('#psel')?.value) + +d.pstep; if (S.profiles[i]) pickProfile(S.profiles[i].k); }
     else if (d.sv) { S.sv = d.sv; renderPanel(); }
     else if (d.period) { S.period = d.period; S.view === 'fiche' ? renderFiche() : renderPanel(); }
     else if (d.report) {
