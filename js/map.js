@@ -129,12 +129,16 @@ const Bathy = L.GridLayer.extend({
     return tile;
   }
 });
+// Sur un grand écran, une carte compte 3 à 4 fois plus de tuiles que sur un téléphone, et chaque couche
+// en charge pour chaque niveau traversé pendant un zoom. On ne charge donc les tuiles qu'à la fin du zoom
+// (updateWhenZooming: false) et on garde moins de tuiles hors de l'écran.
+const TILE = { updateWhenZooming: false, keepBuffer: 2 };
 const lakeBase = () => L.layerGroup([
-  L.tileLayer(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, zIndex: 1, attribution: 'Fond © Esri' }),
-  new Bathy({ maxZoom: 16, maxNativeZoom: 13, keepBuffer: 4,   // au-delà du zoom 13, tuiles agrandies : relief lisse, rien à retélécharger
+  L.tileLayer(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { ...TILE, maxZoom: 16, zIndex: 1, attribution: 'Fond © Esri' }),
+  new Bathy({ ...TILE, maxZoom: 16, maxNativeZoom: 13,   // au-delà du zoom 13, tuiles agrandies : relief lisse, rien à retélécharger
     zIndex: 2, bounds: [[45.8, 5.9], [47.9, 10.6]],
     attribution: 'Relief du lac : swissBATHY3D © <a href="https://www.swisstopo.admin.ch">swisstopo</a>' }),
-  L.tileLayer(ESRI + 'World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, zIndex: 3 })
+  L.tileLayer(ESRI + 'World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { ...TILE, maxZoom: 16, zIndex: 3 })
 ]);
 const SWISSTOPO = { maxZoom: 18, attribution: '© <a href="https://www.swisstopo.admin.ch">swisstopo</a>' };
 const BASES = {
@@ -157,9 +161,10 @@ function ramp(t) {
 function createMap(el, cfg, onSelect) {
   // fadeAnimation coupé : sinon, quand le navigateur ralentit l'animation (onglet en arrière-plan),
   // les tuiles du zoom précédent restent affichées (noms de lieux géants et flous)
-  const map = L.map(el, { zoomSnap: .25, preferCanvas: true, fadeAnimation: false, wheelDebounceTime: 15 })
+  // Molette : un cran = un demi-niveau de zoom, regroupé en un seul mouvement (moins de zooms successifs)
+  const map = L.map(el, { zoomSnap: .25, preferCanvas: true, fadeAnimation: false, wheelDebounceTime: 40, wheelPxPerZoomLevel: 120 })
     .setView([cfg.MAP_CENTER[1], cfg.MAP_CENTER[0]], cfg.MAP_ZOOM);
-  const layers = Object.fromEntries(Object.entries(BASES).map(([k, v]) => [k, typeof v === 'function' ? v() : L.tileLayer(v[0], v[1])]));
+  const layers = Object.fromEntries(Object.entries(BASES).map(([k, v]) => [k, typeof v === 'function' ? v() : L.tileLayer(v[0], { ...TILE, ...v[1] })]));
   layers[Object.keys(layers)[0]].addTo(map);
   L.control.layers(layers, null, { position: 'topright' }).addTo(map);
   L.control.scale({ imperial: false }).addTo(map);
