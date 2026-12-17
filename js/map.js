@@ -201,7 +201,8 @@ function createMap(el, cfg, onSelect, onZoom) {
       for (const f of lines) {
         const p = f.properties;
         if (p.kind === 'route') {                       // route du bateau : trait fin, sans clic
-          L.polyline(f.geometry.coordinates.map(ll), { renderer, color: p.sel ? '#d96b00' : '#0b4f6c', weight: p.sel ? 2.6 : 1.6, opacity: p.sel ? .9 : .55, interactive: false }).addTo(gLines);
+          // pointillés : parcours reconstruit (pas de trace GPS)
+          L.polyline(f.geometry.coordinates.map(ll), { renderer, color: p.sel ? '#d96b00' : '#0b4f6c', weight: p.sel ? 2.6 : 1.6, opacity: p.sel ? .9 : .55, dashArray: p.approx ? '2 6' : null, lineCap: 'round', interactive: false }).addTo(gLines);
           continue;
         }
         L.polyline(f.geometry.coordinates.map(ll), { renderer, color: '#2fb4b6', weight: p.sel ? 7 : 5, opacity: .9, lineCap: 'round' })

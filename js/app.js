@@ -109,7 +109,7 @@ function renderMap(fit) {
   const wide = S.map.zoom() < SITE_ZOOM, bySite = new Map();
   for (const c of vis) {
     // route du bateau (trace GPS simplifiée), une ligne par étape, sous les mesures
-    for (const l of c.route || []) if (inSpan(l.t_start)) lines.push(line(l.coords, { cid: c.id, kind: 'route', sel: S.sel?.cid === c.id }));
+    for (const l of c.route || []) if (inSpan(l.t_start)) lines.push(line(l.coords, { cid: c.id, kind: 'route', approx: !!l.approx, sel: S.sel?.cid === c.id }));
     const st = stOf(c.id).filter(s => inSpan(s.t_start));
     st.forEach(s => coords.push([s.lon, s.lat]));
     if (c.kind === 'track' && st.length > 1) {
@@ -359,7 +359,7 @@ async function renderPanel() {
       <div><span>Organisation</span><b>${esc(c.organization)}</b></div>
       ${siteOf(f.lat, f.lon) ? `<div><span>Lieu suivi</span><b><a href="#lieu/${encodeURIComponent(siteOf(f.lat, f.lon).id)}">${esc(siteOf(f.lat, f.lon).name)}</a></b></div>` : ''}
       <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number ? ` (${esc(c.serial_number)})` : ''}</b></div>
-      ${c.route?.length ? `<div><span>Route du bateau</span><b>trace GPS, ${c.route.length} étape${c.route.length > 1 ? 's' : ''} (trait fin sur la carte)</b></div>` : ''}
+      ${c.route?.length ? `<div><span>Route du bateau</span><b>trait plein : trace GPS${c.route.some(l => l.approx) ? ' ; pointillés : reconstruite d’après les escales' : ''}</b></div>` : ''}
       <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div>
     </div>
     ${nSt > 1 ? `<div class="pbar" role="group" aria-label="Profil affiché">
