@@ -112,6 +112,19 @@ function select(s) {
 // Avertissement sous le graphique quand toutes les valeurs affichées sont marquées douteuses
 const doubtNote = label => `<p class="doubt" role="note">Valeurs douteuses : toutes les mesures de ${esc(label.toLowerCase())} de cette campagne sont marquées douteuses. Les raisons sont dans la description.</p>`;
 
+// Profils d'une campagne : même position, mais séparés s'il y a plus de 5 min sans mesure
+// (plusieurs descentes au même endroit). Renvoie r => identifiant « position|numéro ».
+function castsOf(R) {
+  const byPos = new Map(), id = new Map();
+  for (const r of R) { const k = key(r.lat, r.lon); if (!byPos.has(k)) byPos.set(k, []); byPos.get(k).push(r); }
+  for (const [k, g] of byPos) {
+    const times = [...new Set(g.map(r => r.time))].sort();
+    let n = 0, prev = null;
+    for (const t of times) { if (prev && Date.parse(t) - Date.parse(prev) > 300e3) n++; id.set(k + '@' + t, `${k}|${n}`); prev = t; }
+  }
+  return r => id.get(key(r.lat, r.lon) + '@' + r.time);
+}
+
 // Profil lisible : médiane par tranche de profondeur (descente, palier et remontée confondus).
 // Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles.
 function profileBins(rows, step) {
@@ -159,13 +172,16 @@ async function renderPanel() {
   if (tok !== panelTok) return;
   R = R.filter(r => r.quality_flag !== 4);
 
-  let here = R, stationIdx = 0, nSt = 1;
+  let here = R, stationIdx = 0, nSt = 1, sameSpot = [];
   if (c.kind === 'profile') {
-    const keys = [...new Set(R.map(r => key(r.lat, r.lon)))];
+    const cast = castsOf(R);
+    const keys = [...new Set(R.map(cast))];
     nSt = keys.length;
-    const k = keys.includes(key(S.sel.lat, S.sel.lon)) ? key(S.sel.lat, S.sel.lon) : keys[0];
+    const pk = key(S.sel.lat, S.sel.lon);
+    const k = keys.includes(S.sel.cast) ? S.sel.cast : keys.find(x => x.startsWith(pk + '|')) || keys[0];
     stationIdx = keys.indexOf(k);
-    here = R.filter(r => key(r.lat, r.lon) === k);
+    here = R.filter(r => cast(r) === k);
+    sameSpot = keys.filter(x => x.split('|')[0] === k.split('|')[0]).map(x => ({ k: x, on: x === k, t: R.find(r => cast(r) === x).time }));
   }
   const vars = [...new Set(here.map(r => r.variable))].filter(v => S.cat[v]);
   if (!vars.includes(S.pv)) S.pv = vars[0];
@@ -175,7 +191,7 @@ async function renderPanel() {
   const f = here[0] || {};
 
   p.innerHTML = `<h2>${esc(c.name)}</h2>
-    <p>${KIND[c.kind]}${c.kind === 'profile' && nSt > 1 ? `, station ${stationIdx + 1} sur ${nSt}` : ''} ${badge(c.status)}</p>
+    <p>${KIND[c.kind]}${c.kind === 'profile' && nSt > 1 ? `, profil ${stationIdx + 1} sur ${nSt}` : ''} ${badge(c.status)}</p>
     <div class="meta">
       <div><span>${c.kind === 'profile' ? 'Date' : 'Période'}</span><b>${times.length ? fDT(times[0]) + (c.kind === 'profile' ? '' : ' – ' + fDT(times.at(-1))) : '–'}</b></div>
       ${c.kind !== 'track' ? `<div><span>Position</span><b>${(+f.lat).toFixed(3)} N, ${(+f.lon).toFixed(3)} E</b></div>` : ''}
@@ -184,6 +200,7 @@ async function renderPanel() {
       <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number ? ` (${esc(c.serial_number)})` : ''}</b></div>
       <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div>
     </div>
+    ${sameSpot.length > 1 ? `<p class="note">${sameSpot.length} profils au même endroit :</p><div class="seg" role="group" aria-label="Profil">${sameSpot.map((x, i) => `<button data-cast="${esc(x.k)}" aria-pressed="${x.on}">Profil ${i + 1} (${esc(fDT(x.t).split(' ').pop())})</button>`).join('')}</div>` : ''}
     <div class="seg" role="group" aria-label="Variable">${vars.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
     <div id="pchart" class="chart"></div>
     <p class="insight" id="insight"></p>
@@ -195,13 +212,13 @@ async function renderPanel() {
   const vals = sel.map(r => +r.value);
   const el = $('#pchart'), ins = $('#insight');
   if (c.kind === 'profile' && sel.some(r => r.depth_m != null)) {
-    const groups = new Map();
+    const groups = new Map(), cast = castsOf(R);
     R.filter(r => r.variable === S.pv && r.depth_m != null).forEach(r => {
-      const k = key(r.lat, r.lon); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r);
+      const k = cast(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r);
     });
     const zmax = Math.max(...R.filter(r => r.depth_m != null).map(r => +r.depth_m));
     const step = zmax <= 15 ? .5 : zmax <= 120 ? 1 : 5;
-    const mainK = key(f.lat, f.lon);
+    const mainK = cast(f);
     let doubtful = false;
     const profiles = [...groups].map(([k, g], i) => {
       const b = profileBins(g, step); if (b.doubtful && k === mainK) doubtful = true;
@@ -224,7 +241,7 @@ async function renderPanel() {
       : `${V.label} : ${n2(m[0].value)} ${V.unit} à ${n2(m[0].depth_m)} m, ${n2(m.at(-1).value)} ${V.unit} à ${n2(m.at(-1).depth_m)} m.${S.pv === 'temperature' ? ' Pas de thermocline marquée.' : ''}`;
     ins.insertAdjacentHTML('afterend', `<p class="note">Courbes : médiane des mesures par tranche de ${n2(step)} m${doubtful ? '' : ', mesures douteuses exclues'}. Les valeurs brutes sont dans l’onglet Données.</p>`);
     if (doubtful) el.insertAdjacentHTML('afterend', doubtNote(V.label));
-    ins.insertAdjacentHTML('afterend', nSt > 1 ? `<p class="note">En orange, cette station. En gris, ${nSt === 2 ? 'l’autre station' : `les ${nSt - 1} autres stations`} de la campagne.</p>` : '');
+    ins.insertAdjacentHTML('afterend', nSt > 1 ? `<p class="note">En orange, ce profil. En gris, ${nSt === 2 ? 'l’autre profil' : `les ${nSt - 1} autres profils`} de la campagne.</p>` : '');
   } else {
     const s = sel.slice().sort((a, b) => a.time < b.time ? -1 : 1);
     seriesChart(el, [{ name: V.label, x: s.map(r => r.time), y: s.map(r => r.value) }], `${V.label} (${V.unit})`, V.unit);
@@ -776,6 +793,7 @@ function wire() {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.pv) { S.pv = d.pv; renderPanel(); }
+    else if (d.cast) { S.sel.cast = d.cast; renderPanel(); }
     else if (d.sv) { S.sv = d.sv; renderPanel(); }
     else if (d.period) { S.period = d.period; S.view === 'fiche' ? renderFiche() : renderPanel(); }
     else if (d.report) {
