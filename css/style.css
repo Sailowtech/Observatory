@@ -286,3 +286,5 @@ details.about[open]>summary{margin-bottom:6px}
 .visits b{display:block;font-weight:600;font-size:14px;color:var(--brand)}
 .visits .note{display:block;margin:2px 0 0}
 .visits .go{flex:none;font-size:12px;font-weight:600;color:#d96b00;white-space:nowrap}
+.sitem.zone{font-size:13px;padding:4px 12px 4px 4px;border-color:#072b5d;color:#072b5d}
+.sitem.zone b{background:#072b5d;min-width:26px;height:26px;border-radius:13px}

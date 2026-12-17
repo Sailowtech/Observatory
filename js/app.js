@@ -1,7 +1,7 @@
 // Sailowtech Observatory : pages Carte, Stations, Campagnes, Contribuer, Données, et une fiche par jeu de données.
 // Le site ne fait que lire les données publiées : les ajouts passent par GitHub (formulaire, demande d'ajout, validation).
 (function () {
-  const { CONFIG, createBackend, issueUrl, repoUrl, readTable, runChecks, createMap, point, line, profileChart, seriesChart, stationChart, resizeCharts } = Obs;
+  const { CONFIG, createBackend, issueUrl, repoUrl, readTable, runChecks, zoneOf, createMap, point, line, profileChart, seriesChart, stationChart, resizeCharts } = Obs;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TZ = 'Europe/Zurich';
@@ -70,6 +70,9 @@ function renderSpanSelect() {
   S.span = f.value;
 }
 const SITE_ZOOM = 12;        // en dessous : les mesures d'un lieu sont regroupées sous son étiquette
+const ZONE_PX = 120;         // une zone dont les mesures tiennent dans moins de 120 px n'a plus qu'une étiquette
+const zoneCache = new Map();
+const zoneAt = (lon, lat) => { const k = key(lat, lon); if (!zoneCache.has(k)) zoneCache.set(k, zoneOf(lon, lat, S.zones)); return zoneCache.get(k); };
 
 function rows(cid) {
   if (!S.cache.has(cid)) S.cache.set(cid, S.be.measurements(cid).catch(e => { S.cache.delete(cid); throw e; }));
@@ -105,6 +108,8 @@ function renderMap(fit) {
   const vis = visible(), points = [], lines = [], coords = [];
   const wide = S.map.zoom() < SITE_ZOOM, bySite = new Map();
   for (const c of vis) {
+    // route du bateau (trace GPS simplifiée), une ligne par étape, sous les mesures
+    for (const l of c.route || []) if (inSpan(l.t_start)) lines.push(line(l.coords, { cid: c.id, kind: 'route', sel: S.sel?.cid === c.id }));
     const st = stOf(c.id).filter(s => inSpan(s.t_start));
     st.forEach(s => coords.push([s.lon, s.lat]));
     if (c.kind === 'track' && st.length > 1) {
@@ -115,13 +120,30 @@ function renderMap(fit) {
       points.push(point(s.lon, s.lat, { cid: c.id, kind: c.kind, lat: s.lat, lon: s.lon, site: site ? site.id : null }));
     });
   }
+  // Vue très large : quand les mesures d'une zone (le Léman…) se tassent à l'écran, elles n'ont plus qu'une
+  // étiquette, posée au milieu des mesures (donc sur l'eau). Une zone étendue (l'Atlantique d'une expédition) reste en points.
+  const byZone = new Map();
+  if (S.map.zoom() < SITE_ZOOM) {
+    const add = (z, lon, lat, item) => { if (!byZone.has(z)) byZone.set(z, { items: [], ll: [] }); const g = byZone.get(z); g.items.push(item); g.ll.push([lat, lon]); };
+    for (const p of points) { const [lon, lat] = p.geometry.coordinates, z = zoneAt(lon, lat); if (z) add(z, lon, lat, p); }
+    for (const l of lines.filter(l => l.properties.kind === 'track')) for (const [lon, lat] of l.geometry.coordinates) { const z = zoneAt(lon, lat); if (z) { add(z, lon, lat, l); break; } }
+    for (const [z, g] of byZone) {
+      const px = g.ll.map(([a, o]) => S.map.px(a, o)), xs = px.map(p => p[0]), ys = px.map(p => p[1]);
+      if (g.items.length < 2 || Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > ZONE_PX) byZone.delete(z);
+      else { g.lat = g.ll.reduce((a, p) => a + p[0], 0) / g.ll.length; g.lon = g.ll.reduce((a, p) => a + p[1], 0) / g.ll.length; }
+    }
+  }
+  const hidden = new Set([...byZone.values()].flatMap(g => g.items));
   // Vue large : un lieu qui a au moins 2 mesures remplace ses points par une étiquette
   const grouped = new Set(wide ? [...bySite].filter(([, l]) => l.length > 1).map(([id]) => id) : []);
-  S.map.setData({ points: points.filter(p => !grouped.has(p.properties.site)), lines });
-  S.map.setSites([...bySite].map(([id, l]) => {
-    const s = siteById(id);
-    return { ...s, grouped: grouped.has(id), count: l.length, labelDy: S.map.pxOf(s.lat, s.lon, s.radius_m) };
-  }));
+  S.map.setData({ points: points.filter(p => !hidden.has(p) && !grouped.has(p.properties.site)), lines: lines.filter(l => !hidden.has(l)) });
+  S.map.setSites([
+    ...[...byZone].map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: z, lat: g.lat, lon: g.lon, grouped: true, count: g.items.length })),
+    ...[...bySite].filter(([id]) => { const s = siteById(id); return !byZone.has(zoneAt(s.lon, s.lat)); }).map(([id, l]) => {
+      const s = siteById(id);
+      return { ...s, grouped: grouped.has(id), count: l.length, labelDy: S.map.pxOf(s.lat, s.lon, s.radius_m) };
+    })
+  ]);
   const showSt = $('#k-fixed').checked;
   const st = showSt ? S.perm.map(s => ({ s, p: posOf(s) })).filter(x => x.p) : [];
   st.forEach(x => coords.push([x.p[1], x.p[0]]));
@@ -150,6 +172,11 @@ function pickProfile(k) {
   renderPanel();
 }
 function select(s) {
+  if (s?.kind === 'zone') {                     // clic sur une zone : on s'en approche, rien d'autre ne change
+    const z = S.zones.find(z => z.name === s.id);
+    if (z) S.map.fit(z.polygon);
+    return;
+  }
   if (s?.kind === 'site') {                     // clic sur un lieu : on s'en approche et on le décrit
     const site = siteById(s.id), l = posAtSite(s.id);
     if (S.view !== 'fiche' && site) { if (S.map.zoom() < SITE_ZOOM + 1) S.map.fit(l.length ? l.map(p => [p.lon, p.lat]) : [[site.lon, site.lat]]); }
@@ -332,6 +359,7 @@ async function renderPanel() {
       <div><span>Organisation</span><b>${esc(c.organization)}</b></div>
       ${siteOf(f.lat, f.lon) ? `<div><span>Lieu suivi</span><b><a href="#lieu/${encodeURIComponent(siteOf(f.lat, f.lon).id)}">${esc(siteOf(f.lat, f.lon).name)}</a></b></div>` : ''}
       <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number ? ` (${esc(c.serial_number)})` : ''}</b></div>
+      ${c.route?.length ? `<div><span>Route du bateau</span><b>trace GPS, ${c.route.length} étape${c.route.length > 1 ? 's' : ''} (trait fin sur la carte)</b></div>` : ''}
       <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div>
     </div>
     ${nSt > 1 ? `<div class="pbar" role="group" aria-label="Profil affiché">
@@ -910,7 +938,7 @@ async function reload() {
 
 function wire() {
   addEventListener('hashchange', route);
-  $('#f-span').addEventListener('change', e => { S.span = e.target.value; renderMap(true); });
+  $('#f-span').addEventListener('change', e => { S.span = e.target.value; renderMap(false); });   // on reste au même endroit
   $('#f-camp').addEventListener('change', e => {
     if (e.target.value !== 'all') return openCampaign(e.target.value);
     S.sel = null; renderMap(true); renderPanel();

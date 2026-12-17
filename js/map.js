@@ -200,6 +200,10 @@ function createMap(el, cfg, onSelect, onZoom) {
       gLines.clearLayers(); gPoints.clearLayers();
       for (const f of lines) {
         const p = f.properties;
+        if (p.kind === 'route') {                       // route du bateau : trait fin, sans clic
+          L.polyline(f.geometry.coordinates.map(ll), { renderer, color: p.sel ? '#d96b00' : '#0b4f6c', weight: p.sel ? 2.6 : 1.6, opacity: p.sel ? .9 : .55, interactive: false }).addTo(gLines);
+          continue;
+        }
         L.polyline(f.geometry.coordinates.map(ll), { renderer, color: '#2fb4b6', weight: p.sel ? 7 : 5, opacity: .9, lineCap: 'round' })
           .on('click', e => onSelect({ cid: p.cid, kind: 'track', lat: e.latlng.lat, lon: e.latlng.lng }))
           .addTo(gLines);
@@ -233,9 +237,9 @@ function createMap(el, cfg, onSelect, onZoom) {
       for (const s of list) {
         const on = s.id === selSite;
         if (s.grouped) {
-          const html = `<span class="sitem${on ? ' on' : ''}"><b>${s.count}</b><span>${s.name}</span></span>`;
+          const html = `<span class="sitem${on ? ' on' : ''}${s.zone ? ' zone' : ''}"><b>${s.count}</b><span>${s.name}</span></span>`;
           L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'sitemark', html, iconSize: null, iconAnchor: [14, 14] }), title: s.name, keyboard: true, riseOnHover: true })
-            .on('click', () => onSelect({ kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
+            .on('click', () => onSelect(s.zone ? { kind: 'zone', id: s.zone } : { kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
             .addTo(gSites);
         } else {
           // trait clair bordé de sombre : visible sur l'eau foncée comme sur les fonds clairs
@@ -248,6 +252,7 @@ function createMap(el, cfg, onSelect, onZoom) {
       }
     },
     zoom: () => map.getZoom(),
+    px(lat, lon) { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; },
     // pixels entre le centre d'un lieu et le bord de son cercle, au zoom actuel (pour placer l'étiquette)
     pxOf(lat, lon, m) { const a = map.latLngToContainerPoint([lat, lon]), b = map.latLngToContainerPoint([lat + m / 111320, lon]); return Math.abs(a.y - b.y); },
     flyTo(lat, lon, z) { map.setView([lat, lon], z, { animate: false }); },
