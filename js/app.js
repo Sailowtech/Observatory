@@ -231,7 +231,7 @@ async function renderPanel() {
     <p class="insight" id="insight"></p>
     <p class="note caption" id="pcap"></p>
     <div class="row">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">Fiche complète</a>`}<button data-dl="${esc(c.id)}">Télécharger le CSV</button><button data-cite="${esc(c.id)}">Citer</button><button data-report="campaign:${esc(c.id)}">Signaler un problème</button></div>
-    ${c.description ? `<details class="about"${S.view === 'fiche' ? ' open' : ''}><summary>À propos de cette campagne</summary>${descHtml(c.description)}<p class="note">Licence ${esc(c.license)}.</p></details>` : `<p class="note">Licence ${esc(c.license)}.</p>`}`;
+    ${c.description ? `<details class="about" open><summary>À propos de cette campagne</summary>${descHtml(c.description)}<p class="note">Licence ${esc(c.license)}.</p></details>` : `<p class="note">Licence ${esc(c.license)}.</p>`}`;
 
   const sel = here.filter(r => r.variable === S.pv);
   const vals = sel.map(r => +r.value);
