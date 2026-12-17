@@ -1,0 +1,231 @@
+// Lecture des fichiers déposés et vérifications automatiques.
+// Deux formats reconnus :
+//  * le format standard (une ligne par mesure) ;
+//  * l'export CSV de l'interface de la CTD Sailowtech (ctd_interface.html).
+(function () {
+// Grandeurs de la CTD -> variables du catalogue (les autres sont ignorées)
+const CTD_QUANTITIES = {
+  'temperature': 'temperature',
+  'dissolved oxygen': 'oxygen',
+  'conductivity': 'conductivity',
+  'salinity': 'salinity',
+  'tds': 'tds',
+  'channel 0 (chl-a)': 'chlorophyll'
+};
+
+const COLUMN_ALIASES = {
+  time_utc: 'time', utc_time: 'time', time: 'time', datetime: 'time', date_utc: 'time',
+  lat: 'lat', latitude: 'lat',
+  lon: 'lon', lng: 'lon', longitude: 'lon',
+  depth_m: 'depth', depth: 'depth', profondeur: 'depth', profondeur_m: 'depth',
+  variable: 'variable',
+  value: 'value', valeur: 'value',
+  unit: 'unit', unite: 'unit', 'unité': 'unit',
+  instrument_id: 'instrument_id', instrument: 'instrument_id',
+  quality_flag: 'quality_flag'
+};
+
+// Écritures courantes d'une unité -> écriture du catalogue
+const UNIT_ALIASES = {
+  'degc': '°C', 'deg c': '°C', 'c': '°C', '°c': '°C',
+  'us/cm': 'µS/cm', 'μs/cm': 'µS/cm', 'µs/cm': 'µS/cm',
+  'umol/l': 'µmol/L', 'μmol/l': 'µmol/L', 'µmol/l': 'µmol/L',
+  'ug/l': 'µg/L', 'μg/l': 'µg/L', 'µg/l': 'µg/L',
+  'psu': 'PSU', 'ppm': 'ppm', 'hpa': 'hPa', 'm/s': 'm/s', '%': '%'
+};
+const canonUnit = u => UNIT_ALIASES[String(u ?? '').trim().toLowerCase()] ?? String(u ?? '').trim();
+
+// Découpe un CSV (guillemets, ; ou , ou tabulation, BOM)
+function parseDelimited(text) {
+  text = String(text || '').replace(/^\uFEFF/, '');
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const count = ch => first.split(ch).length - 1;
+  const sep = count('\t') > count(';') && count('\t') > count(',') ? '\t' : count(';') > count(',') ? ';' : ',';
+  const rows = [];
+  let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === sep) { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); rows.push(row); row = []; f = '';
+    } else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  const clean = rows.filter(r => r.some(x => x.trim() !== ''));
+  return { sep, header: (clean[0] || []).map(h => h.trim()), rows: clean.slice(1) };
+}
+
+const num = (s, sep) => {
+  s = String(s ?? '').trim();
+  if (s === '') return NaN;
+  if (sep === ';') s = s.replace(',', '.');
+  return Number(s);
+};
+
+// Date UTC : ISO avec ou sans Z, "2026-12-15 14:03:22.123" (export CTD, en UTC), secondes Unix
+function parseTime(s) {
+  s = String(s ?? '').trim();
+  if (!s) return NaN;
+  if (/^\d{9,13}$/.test(s)) return s.length > 11 ? +s : +s * 1000;
+  if (/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(s)) return Date.parse(s.replace(' ', 'T') + 'Z');
+  return Date.parse(s);
+}
+
+// Lit un fichier et renvoie des lignes normalisées
+// defaults : { lat, lon, depth } pour les lignes qui n'en ont pas
+function readTable(text, defaults = {}) {
+  const p = parseDelimited(text);
+  const H = p.header.map(h => h.toLowerCase());
+  const out = { format: 'standard', cols: H, raw: p, rows: [], skipped: {}, missingCols: [] };
+  if (!p.rows.length) return out;
+  const dnum = s => num(String(s ?? '').replace(',', '.'), ',');
+  const dLat = dnum(defaults.lat), dLon = dnum(defaults.lon), dDepth = dnum(defaults.depth);
+
+  if (H.includes('quantity') && H.includes('utc_time') && H.includes('sensor_name')) {
+    out.format = 'ctd';
+    const ix = Object.fromEntries(H.map((h, i) => [h, i]));
+    for (const r of p.rows) {
+      const q = String(r[ix.quantity] ?? '').trim().toLowerCase();
+      const variable = CTD_QUANTITIES[q];
+      if (!variable) { out.skipped[r[ix.quantity] || '(vide)'] = (out.skipped[r[ix.quantity] || '(vide)'] || 0) + 1; continue; }
+      const lat = num(r[ix.latitude], p.sep), lon = num(r[ix.longitude], p.sep);
+      out.rows.push({
+        time: parseTime(r[ix.utc_time]),
+        lat: isNaN(lat) ? dLat : lat,
+        lon: isNaN(lon) ? dLon : lon,
+        depth: isNaN(dDepth) ? null : dDepth,
+        variable,
+        value: num(r[ix.value], p.sep),
+        unit: canonUnit(r[ix.unit]),
+        instrument_id: String(r[ix.sensor_name] ?? '').trim(),
+        quality_flag: 1
+      });
+    }
+    return out;
+  }
+
+  const ix = {};
+  H.forEach((h, i) => { const k = COLUMN_ALIASES[h]; if (k && !(k in ix)) ix[k] = i; });
+  out.missingCols = ['time', 'variable', 'value', 'unit'].filter(k => !(k in ix));
+  if (!('lat' in ix) && isNaN(dLat)) out.missingCols.push('lat');
+  if (!('lon' in ix) && isNaN(dLon)) out.missingCols.push('lon');
+  if (out.missingCols.length) return out;
+  for (const r of p.rows) {
+    const lat = 'lat' in ix ? num(r[ix.lat], p.sep) : NaN, lon = 'lon' in ix ? num(r[ix.lon], p.sep) : NaN;
+    const depth = 'depth' in ix ? num(r[ix.depth], p.sep) : NaN;
+    out.rows.push({
+      time: parseTime(r[ix.time]),
+      lat: isNaN(lat) ? dLat : lat,
+      lon: isNaN(lon) ? dLon : lon,
+      depth: isNaN(depth) ? (isNaN(dDepth) ? null : dDepth) : depth,
+      variable: String(r[ix.variable] ?? '').trim().toLowerCase(),
+      value: num(r[ix.value], p.sep),
+      unit: canonUnit(r[ix.unit]),
+      instrument_id: 'instrument_id' in ix ? String(r[ix.instrument_id] ?? '').trim() : '',
+      quality_flag: 1
+    });
+  }
+  return out;
+}
+
+// --- Géographie -----------------------------------------------------------
+function inPolygon(lon, lat, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function kmToPolygon(lon, lat, poly) {
+  const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.57;
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const ax = (poly[j][0] - lon) * kx, ay = (poly[j][1] - lat) * ky, bx = (poly[i][0] - lon) * kx, by = (poly[i][1] - lat) * ky;
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return best;
+}
+function zoneOf(lon, lat, zones) {
+  return zones.find(z => inPolygon(lon, lat, z.polygon) || kmToPolygon(lon, lat, z.polygon) <= (z.margin_km ?? 0))?.name ?? null;
+}
+
+// --- Vérifications ----------------------------------------------------------
+// Renvoie [{level: ok|info|warn|err, text}] et marque les valeurs douteuses (drapeau 3)
+function runChecks(table, meta, catalogue, zones) {
+  const C = [], add = (level, text) => C.push({ level, text });
+  const fmtN = n => n.toLocaleString('fr-CH');
+  const fmtT = t => new Date(t).toLocaleString('fr-CH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+
+  const req = [['nom de la campagne', meta.name], ['organisation', meta.organization], ['instrument', meta.instrument]]
+    .filter(x => !String(x[1] || '').trim()).map(x => x[0]);
+  if (req.length) add('err', 'Champs obligatoires manquants : ' + req.join(', ') + '.');
+
+  if (!table || !table.raw.rows.length) { add('err', 'Aucune donnée : déposez un fichier ou collez son contenu.'); return C; }
+  if (table.missingCols.length) {
+    add('err', 'Colonnes manquantes : ' + table.missingCols.join(', ') + '. Voir le format standard plus bas.');
+    return C;
+  }
+  const rows = table.rows;
+  add('ok', `${table.format === 'ctd' ? 'Export de la CTD Sailowtech' : 'Format standard'} reconnu : ${fmtN(rows.length)} mesures.`);
+  const sk = Object.entries(table.skipped);
+  if (sk.length) add('info', 'Ignoré, hors catalogue : ' + sk.map(([q, n]) => `${q} (${fmtN(n)})`).join(', ') + '.');
+  if (!rows.length) { add('err', 'Aucune grandeur reconnue dans le fichier.'); return C; }
+
+  const badT = rows.filter(r => isNaN(r.time)).length;
+  const ts = rows.filter(r => !isNaN(r.time)).map(r => r.time);
+  if (badT) add('err', `${fmtN(badT)} mesure(s) sans date lisible${table.format === 'ctd' ? ' : l’horloge de la sonde était-elle réglée ?' : '. Format attendu : 2026-07-14T08:40:00Z.'}`);
+  if (ts.length) {
+    const lo = Math.min(...ts), hi = Math.max(...ts);
+    if (hi > Date.now() + 864e5) add('err', 'Des dates sont dans le futur : vérifiez l’horloge ou le fuseau (UTC attendu).');
+    else add('ok', `Dates : ${fmtT(lo)} → ${fmtT(hi)}.`);
+  }
+
+  const noPos = rows.filter(r => isNaN(r.lat) || isNaN(r.lon)).length;
+  if (noPos) add('err', `${fmtN(noPos)} mesure(s) sans position : indiquez-la dans « Position ou profondeur absentes du fichier ».`);
+  const pos = new Map();
+  rows.forEach(r => { if (!isNaN(r.lat) && !isNaN(r.lon)) pos.set(r.lat.toFixed(5) + ',' + r.lon.toFixed(5), r); });
+  const out = [...pos.values()].filter(r => !zoneOf(r.lon, r.lat, zones));
+  if (out.length) add('warn', `${out.length} position(s) hors des zones connues (${out.slice(0, 2).map(r => r.lat + ', ' + r.lon).join(' ; ')}) : faute de frappe ?`);
+  else if (pos.size) add('ok', `${fmtN(pos.size)} position(s), toutes dans une zone connue (${[...new Set([...pos.values()].map(r => zoneOf(r.lon, r.lat, zones)))].join(', ')}).`);
+  if (meta.kind === 'fixed' && pos.size > 1) add('warn', `Station fixe, mais ${pos.size} positions différentes dans le fichier.`);
+
+  const unk = [...new Set(rows.filter(r => !catalogue[r.variable]).map(r => r.variable))];
+  if (unk.length) add('err', 'Variable(s) inconnue(s) : ' + unk.join(', ') + '. Voir la liste des variables acceptées.');
+  const badU = [...new Set(rows.filter(r => catalogue[r.variable] && r.unit !== catalogue[r.variable].unit)
+    .map(r => `« ${r.unit || 'vide'} » pour ${r.variable} (attendu ${catalogue[r.variable].unit})`))];
+  if (badU.length) add('err', 'Unité(s) inattendue(s) : ' + badU.join(' ; ') + '.');
+  if (!unk.length && !badU.length) add('ok', 'Variables et unités conformes : ' + [...new Set(rows.map(r => catalogue[r.variable].label.toLowerCase()))].join(', ') + '.');
+
+  const badV = rows.filter(r => isNaN(r.value)).length;
+  if (badV) add('err', `${fmtN(badV)} valeur(s) vide(s) ou non numérique(s).`);
+  let oor = 0;
+  rows.forEach(r => {
+    const v = catalogue[r.variable];
+    if (v && !isNaN(r.value) && ((v.min_value != null && r.value < v.min_value) || (v.max_value != null && r.value > v.max_value))) { r.quality_flag = 3; oor++; }
+  });
+  if (oor) add('warn', `${fmtN(oor)} valeur(s) hors des plages plausibles : elles seront marquées « douteuses ».`);
+
+  const withDepth = rows.filter(r => r.depth != null && !isNaN(r.depth)).length;
+  if (meta.kind === 'profile' && !withDepth) add('warn', 'Aucune profondeur : sans capteur de pression, les profils s’afficheront en fonction du temps.');
+  if (rows.some(r => r.depth != null && r.depth < 0)) add('err', 'Profondeurs négatives : la profondeur se compte vers le bas, en mètres.');
+
+  if (!meta.calibration_date) add('err', 'Date du dernier étalonnage manquante : indispensable pour que les données servent à la science.');
+  else if (ts.length) {
+    const mo = (Math.min(...ts) - Date.parse(meta.calibration_date)) / (30.44 * 864e5);
+    if (mo < 0) add('warn', 'L’étalonnage est postérieur aux mesures : vérifiez la date.');
+    else if (mo > 12) add('warn', `Étalonnage ${Math.round(mo)} mois avant les mesures : plus de 12 mois, à expliquer dans la description.`);
+    else add('ok', `Étalonné ${Math.round(mo)} mois avant les mesures.`);
+  }
+  add('ok', `Licence ${meta.license} : réutilisation libre${meta.license === 'CC BY 4.0' ? ' avec citation' : ''}.`);
+  return C;
+}
+  Object.assign(Obs, { canonUnit, parseDelimited, parseTime, readTable, zoneOf, runChecks });
+})();

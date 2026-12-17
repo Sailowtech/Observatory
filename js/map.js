@@ -1,0 +1,231 @@
+// Carte (Leaflet) : profils, trajets, stations fixes et stations en continu.
+// Leaflet n'a besoin ni de WebGL ni de "web worker" : la carte marche aussi en
+// ouvrant index.html directement depuis le dossier, et sur les vieux ordinateurs.
+(function () {
+const point = (lon, lat, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: props });
+const line = (coords, props) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: props });
+
+// Fonds de carte gratuits, sans clé d'API.
+// Les serveurs d'OpenStreetMap refusent les pages ouvertes depuis un fichier
+// (pas d'en-tête Referer) : dans ce cas on n'en propose pas, et la carte
+// nationale swisstopo sert de fond par défaut.
+const FROM_FILE = location.protocol === 'file:';
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+
+// Relief du fond des lacs suisses (swissBATHY3D, swisstopo), recoloré dans le navigateur :
+// swisstopo le livre en arc-en-ciel (rouge peu profond → violet profond) ; on lit la teinte
+// de chaque pixel pour retrouver la profondeur, et on la redessine du bleu clair au bleu nuit
+// en gardant l'ombrage du relief.
+const BATHY_URL = 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissbathy3d-reliefschattierung/default/current/3857/{z}/{x}/{y}.png';
+const SHALLOW = [150, 190, 205], DEEP = [22, 40, 66];
+// Table précalculée (couleur arrondie à 6 bits par canal → nouvelle couleur) : on la calcule
+// une seule fois, puis chaque pixel ne coûte plus qu'une lecture dans la table.
+let LUT = null;
+function buildLut() {
+  LUT = new Uint8Array(64 * 64 * 64 * 3);
+  for (let ri = 0; ri < 64; ri++) for (let gi = 0; gi < 64; gi++) for (let bi = 0; bi < 64; bi++) {
+    const r = (ri * 4 + 2) / 255, g = (gi * 4 + 2) / 255, b = (bi * 4 + 2) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn;
+    let h = 0;
+    if (c) h = mx === r ? 60 * (((g - b) / c) % 6) : mx === g ? 60 * ((b - r) / c + 2) : 60 * ((r - g) / c + 4);
+    if (h < 0) h += 360;
+    const t = h > 340 ? 0 : Math.pow(Math.min(h / 300, 1), .8);
+    const shade = Math.max(.55, Math.min(1.25, .35 + mx * .8)), o = ((ri << 12) | (gi << 6) | bi) * 3;
+    for (let k = 0; k < 3; k++) LUT[o + k] = Math.min(255, (SHALLOW[k] + (DEEP[k] - SHALLOW[k]) * t) * shade);
+  }
+}
+function recolor(d) {
+  if (!LUT) buildLut();
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const o = (((d[i] >> 2) << 12) | ((d[i + 1] >> 2) << 6) | (d[i + 2] >> 2)) * 3;
+    d[i] = LUT[o]; d[i + 1] = LUT[o + 1]; d[i + 2] = LUT[o + 2];
+  }
+}
+// Le recoloriage se fait dans un "worker" (calcul en arrière-plan) : pendant ce temps le zoom
+// et le déplacement restent fluides. Le worker est créé à partir d'un texte (Blob), ce qui
+// marche aussi en ouvrant index.html directement. S'il est refusé, on recolore sur place.
+const WORKER_SRC = `const SHALLOW=${JSON.stringify(SHALLOW)},DEEP=${JSON.stringify(DEEP)};
+${buildLut.toString()}
+${recolor.toString()}
+let LUT=null;
+onmessage=async e=>{const {id,url}=e.data;
+  let r;try{r=await fetch(url,{mode:'cors'});}catch(_){postMessage({id,fail:true});return}
+  if(!r.ok){postMessage({id});return}
+  try{
+    const bmp=await createImageBitmap(await r.blob());
+    const c=new OffscreenCanvas(bmp.width,bmp.height),x=c.getContext('2d');x.drawImage(bmp,0,0);bmp.close();
+    const im=x.getImageData(0,0,c.width,c.height);recolor(im.data);x.putImageData(im,0,0);
+    const out=c.transferToImageBitmap();postMessage({id,bmp:out},[out]);
+  }catch(_){postMessage({id,fail:true})}};`;
+let pool = null, fails = 0, oks = 0;
+const pending = new Map();
+let nextId = 0;
+function workers() {
+  if (pool !== null) return pool;
+  pool = [];
+  try {
+    if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return pool;
+    const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }));
+    const n = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+    for (let i = 0; i < n; i++) {
+      const w = new Worker(url);
+      w.onmessage = e => {
+        const cb = pending.get(e.data.id); pending.delete(e.data.id);
+        if (e.data.fail && ++fails >= 3 && !oks) pool.length = 0;   // le worker n'arrive pas à télécharger (ex. fichier local) : on arrête de l'utiliser
+        if (e.data.bmp) oks++;
+        cb && cb(e.data.bmp, e.data.fail);
+      };
+      w.onerror = () => { pool = []; for (const cb of pending.values()) cb(undefined, true); pending.clear(); };
+      pool.push(w);
+    }
+  } catch { pool = []; }
+  return pool;
+}
+// tuiles déjà recoloriées, gardées en mémoire pour un retour instantané (les 300 dernières)
+const cache = new Map();
+function remember(key, bmp) {
+  cache.set(key, bmp);
+  if (cache.size > 300) { const k = cache.keys().next().value; cache.get(k)?.close?.(); cache.delete(k); }
+}
+const Bathy = L.GridLayer.extend({
+  createTile(co, done) {
+    const tile = L.DomUtil.create('canvas'), size = this.getTileSize();
+    tile.width = size.x; tile.height = size.y;
+    const key = `${co.z}/${co.x}/${co.y}`, url = L.Util.template(BATHY_URL, { z: co.z, x: co.x, y: co.y });
+    const draw = bmp => { if (bmp) tile.getContext('2d').drawImage(bmp, 0, 0, size.x, size.y); done(null, tile); };
+    if (cache.has(key)) {                               // déjà calculée : affichée tout de suite
+      const bmp = cache.get(key); cache.delete(key); cache.set(key, bmp);
+      setTimeout(() => draw(bmp), 0); return tile;
+    }
+    const onMain = () => {                              // repli : recoloriage sur place
+      const img = new Image();
+      img.crossOrigin = 'anonymous';                    // swisstopo l'autorise : nécessaire pour lire les pixels
+      img.onload = () => {
+        const ctx = tile.getContext('2d');
+        ctx.drawImage(img, 0, 0, size.x, size.y);
+        try { const im = ctx.getImageData(0, 0, size.x, size.y); recolor(im.data); ctx.putImageData(im, 0, 0); } catch { /* laissé tel quel */ }
+        done(null, tile);
+      };
+      img.onerror = () => done(null, tile);            // hors des lacs : tuile vide
+      img.src = url;
+    };
+    const ws = workers();
+    if (!ws.length) { onMain(); return tile; }
+    const id = ++nextId;
+    // filet de sécurité : sans réponse du worker après 4 s, on recolore sur place
+    const timer = setTimeout(() => {
+      if (!pending.delete(id)) return;
+      if (++fails >= 2 && !oks) pool.length = 0;
+      onMain();
+    }, 4000);
+    pending.set(id, (bmp, failed) => {
+      clearTimeout(timer);
+      if (failed) return onMain();
+      remember(key, bmp || null);                       // tuile vide (hors des lacs) aussi : pas de nouvelle requête
+      draw(bmp);
+    });
+    ws[id % ws.length].postMessage({ id, url });
+    return tile;
+  }
+});
+const lakeBase = () => L.layerGroup([
+  L.tileLayer(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, zIndex: 1, attribution: 'Fond © Esri' }),
+  new Bathy({ maxZoom: 16, maxNativeZoom: 13, keepBuffer: 4,   // au-delà du zoom 13, tuiles agrandies : relief lisse, rien à retélécharger
+    zIndex: 2, bounds: [[45.8, 5.9], [47.9, 10.6]],
+    attribution: 'Relief du lac : swissBATHY3D © <a href="https://www.swisstopo.admin.ch">swisstopo</a>' }),
+  L.tileLayer(ESRI + 'World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, zIndex: 3 })
+]);
+const SWISSTOPO = { maxZoom: 18, attribution: '© <a href="https://www.swisstopo.admin.ch">swisstopo</a>' };
+const BASES = {
+  'Fond gris et relief du lac': lakeBase,
+  ...(FROM_FILE ? {} : { 'Plan (OpenStreetMap)': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>' }] }),
+  'Carte nationale (swisstopo)': ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg', SWISSTOPO],
+  'Carte nationale grise (swisstopo)': ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg', SWISSTOPO],
+  'Fond gris (Esri)': ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 16, attribution: 'Fond © Esri' }]
+};
+
+// Dégradé bleu-vert → jaune → orange, t entre 0 et 1
+function ramp(t) {
+  t = Math.max(0, Math.min(1, t));
+  const S = [[47, 180, 182], [255, 209, 102], [255, 122, 47]], i = t < .5 ? 0 : 1, f = t < .5 ? t * 2 : (t - .5) * 2;
+  return `rgb(${S[i].map((x, k) => Math.round(x + (S[i + 1][k] - x) * f)).join(',')})`;
+}
+
+function createMap(el, cfg, onSelect) {
+  // fadeAnimation coupé : sinon, quand le navigateur ralentit l'animation (onglet en arrière-plan),
+  // les tuiles du zoom précédent restent affichées (noms de lieux géants et flous)
+  const map = L.map(el, { zoomSnap: .25, preferCanvas: true, fadeAnimation: false, wheelDebounceTime: 15 })
+    .setView([cfg.MAP_CENTER[1], cfg.MAP_CENTER[0]], cfg.MAP_ZOOM);
+  const layers = Object.fromEntries(Object.entries(BASES).map(([k, v]) => [k, typeof v === 'function' ? v() : L.tileLayer(v[0], v[1])]));
+  layers[Object.keys(layers)[0]].addTo(map);
+  L.control.layers(layers, null, { position: 'topright' }).addTo(map);
+  L.control.scale({ imperial: false }).addTo(map);
+  map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+
+  const renderer = L.canvas({ padding: .2, tolerance: 6 });
+  const gLines = L.layerGroup().addTo(map), gValues = L.layerGroup().addTo(map);
+  const gPoints = L.layerGroup().addTo(map), gStations = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map);
+  const ll = ([lon, lat]) => [lat, lon];
+  let stKey = '';
+
+  return {
+    setData({ points, lines }) {
+      gLines.clearLayers(); gPoints.clearLayers();
+      for (const f of lines) {
+        const p = f.properties;
+        L.polyline(f.geometry.coordinates.map(ll), { renderer, color: '#2fb4b6', weight: p.sel ? 7 : 5, opacity: .9, lineCap: 'round' })
+          .on('click', e => onSelect({ cid: p.cid, kind: 'track', lat: e.latlng.lat, lon: e.latlng.lng }))
+          .addTo(gLines);
+      }
+      for (const f of points) {
+        const p = f.properties, fixed = p.kind === 'fixed';
+        L.circleMarker(ll(f.geometry.coordinates), { renderer, radius: fixed ? 8 : 7, color: '#ffffff', weight: 2, fillColor: fixed ? '#072b5d' : '#ff8a1f', fillOpacity: 1 })
+          .on('click', () => onSelect({ cid: p.cid, kind: p.kind, lat: p.lat, lon: p.lon }))
+          .addTo(gPoints);
+      }
+    },
+    // Stations en continu : losange avec la dernière valeur ; anneau animé si elles émettent
+    setStations(list) {
+      const key = JSON.stringify(list);
+      if (key === stKey) return;                        // rien n'a changé : on garde les marqueurs (et leur animation)
+      stKey = key;
+      gStations.clearLayers();
+      for (const s of list) {
+        const html = `<span class="stm${s.live ? ' live' : ''}"><i></i>${s.label ? `<b>${s.label}</b>` : ''}</span>`;
+        L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'stmark', html, iconSize: [22, 22], iconAnchor: [11, 11] }), title: s.name, keyboard: true, riseOnHover: true })
+          .on('click', () => onSelect({ sid: s.sid, kind: 'station', lat: s.lat, lon: s.lon }))
+          .addTo(gStations);
+      }
+    },
+    select(s) {
+      gSel.clearLayers();
+      // même renderer que les points : un second canvas recouvrirait la carte et bloquerait les clics
+      if (s && s.kind !== 'track' && s.lat != null) L.circleMarker([s.lat, s.lon], { renderer, radius: s.kind === 'station' ? 17 : 13, color: '#ffa83e', weight: 3, fill: false, interactive: false }).addTo(gSel);
+    },
+    // Points du trajet colorés selon la valeur (propriété t entre 0 et 1)
+    values(features) {
+      gValues.clearLayers();
+      for (const f of features) {
+        const p = f.properties;
+        L.circleMarker(ll(f.geometry.coordinates), { renderer, radius: 5, color: '#ffffff', weight: .6, fillColor: ramp(p.t), fillOpacity: 1 })
+          .on('click', e => onSelect({ cid: p.cid, kind: 'track', lat: e.latlng.lat, lon: e.latlng.lng }))
+          .addTo(gValues);
+      }
+    },
+    fit(coords) {
+      if (coords.length) {
+        // laisse la place au cadre des filtres posé sur la carte (en haut à gauche, ou en bas sur mobile)
+        const box = el.parentElement && el.parentElement.querySelector('.mapctrl');
+        const narrow = el.clientWidth < 700;
+        const w = box && !narrow ? box.offsetWidth + 70 : 40, h = box && narrow ? box.offsetHeight + 30 : 40;
+        map.fitBounds(L.latLngBounds(coords.map(ll)), { paddingTopLeft: [w, 40], paddingBottomRight: [40, h], maxZoom: 13, animate: false });
+      }
+    },
+    resize() { map.invalidateSize(); }
+  };
+}
+  Object.assign(Obs, { createMap, point, line });
+})();
