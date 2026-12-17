@@ -30,12 +30,22 @@ const OPTS = { responsive: true, displaylogo: false, modeBarButtonsToRemove: ['l
 function profileChart(el, traces, xTitle, unit) {
   const acc = color('--acc'), mute = color('--mute');
   const data = traces.map(t => ({
-    type: 'scatter', mode: 'lines', x: t.x, y: t.y, name: t.name,
-    line: { color: t.main ? acc : mute, width: t.main ? 2.5 : 1.2 }, opacity: t.main ? 1 : .45,
+    type: 'scatter', x: t.x, y: t.y, name: t.name,
+    mode: t.main && t.x.length < 40 ? 'lines+markers' : 'lines', marker: { size: 5 },
+    line: { color: t.main ? acc : mute, width: t.main ? 2.5 : 1.1 }, opacity: t.main ? 1 : traces.length > 8 ? .28 : .45,
     hovertemplate: `%{x:.2f} ${unit} à %{y:.1f} m<extra>${t.name}</extra>`
   }));
   data.sort((a, b) => (a.line.color === acc) - (b.line.color === acc));
-  Plotly.react(el, data, layout({ xaxis: { title: { text: xTitle } }, yaxis: { title: { text: 'Profondeur (m)' }, autorange: 'reversed' } }), OPTS);
+  // Une eau bien mélangée donne des valeurs presque constantes : on garde une échelle minimale
+  // pour ne pas transformer le bruit du capteur (quelques centièmes) en zigzags.
+  const xs = traces.flatMap(t => t.x.map(Number)).filter(Number.isFinite);
+  const xaxis = { title: { text: xTitle } };
+  if (xs.length) {
+    const lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2;
+    const span = Math.max(Math.abs(mid) * .02, unit === '°C' ? 1 : 0);
+    if (hi - lo < span) xaxis.range = [mid - span / 2, mid + span / 2];
+  }
+  Plotly.react(el, data, layout({ xaxis, yaxis: { title: { text: 'Profondeur (m)' }, autorange: 'reversed' } }), OPTS);
 }
 
 // traces : [{ name, x: dates ISO, y: valeurs }]

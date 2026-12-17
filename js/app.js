@@ -109,6 +109,21 @@ function select(s) {
   renderMap(false);
   renderPanel();
 }
+// Profil lisible : médiane par tranche de profondeur (descente, palier et remontée confondus).
+// Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles.
+function profileBins(rows, step) {
+  const good = rows.filter(r => !(+r.quality_flag >= 3));
+  const use = (good.length ? good : rows).filter(r => +r.depth_m >= 0);
+  const bins = new Map();
+  for (const r of use) {
+    const b = Math.round(+r.depth_m / step);
+    if (!bins.has(b)) bins.set(b, []); bins.get(b).push(+r.value);
+  }
+  const med = a => { a.sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+  const ks = [...bins.keys()].sort((a, b) => a - b);
+  return { z: ks.map(k => k * step), v: ks.map(k => med(bins.get(k))), doubtful: !good.length && rows.length > 0 };
+}
+
 function openCampaign(cid) {
   const c = camp(cid), st = stOf(cid);
   if (!c || !st.length) return;
@@ -181,13 +196,17 @@ async function renderPanel() {
     R.filter(r => r.variable === S.pv && r.depth_m != null).forEach(r => {
       const k = key(r.lat, r.lon); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r);
     });
+    const zmax = Math.max(...R.filter(r => r.depth_m != null).map(r => +r.depth_m));
+    const step = zmax <= 15 ? .5 : zmax <= 120 ? 1 : 5;
     const mainK = key(f.lat, f.lon);
-    const traces = [...groups].map(([k, g], i) => {
-      g.sort((a, b) => a.depth_m - b.depth_m);
-      return { name: `Station ${i + 1}`, x: g.map(r => r.value), y: g.map(r => r.depth_m), main: k === mainK };
+    let doubtful = false;
+    const profiles = [...groups].map(([k, g], i) => {
+      const b = profileBins(g, step); if (b.doubtful && k === mainK) doubtful = true;
+      return { name: `Station ${i + 1}`, x: b.v, y: b.z, main: k === mainK };
     });
-    profileChart(el, traces, `${V.label} (${V.unit})`, V.unit);
-    const m = sel.slice().sort((a, b) => a.depth_m - b.depth_m);
+    profileChart(el, profiles, `${V.label} (${V.unit})`, V.unit);
+    const mp = profiles.find(t => t.main) || { x: [], y: [] };
+    const m = mp.y.map((z, i) => ({ depth_m: z, value: mp.x[i] }));
     let best = null;
     if (S.pv === 'temperature') {
       for (let i = 1; i < m.length; i++) {
@@ -196,9 +215,11 @@ async function renderPanel() {
         if (!best || g > best.g) best = { g, z: (m[i].depth_m + m[i - 1].depth_m) / 2 };
       }
     }
-    ins.textContent = best && best.g > .3
+    ins.textContent = !m.length ? 'Aucune mesure valable à cette station.'
+      : best && best.g > .3 && m[0].value - m.at(-1).value > 1
       ? `Thermocline vers ${n0(best.z)} m : l’eau passe de ${n2(m[0].value)} °C en surface à ${n2(m.at(-1).value)} °C au fond.`
       : `${V.label} : ${n2(m[0].value)} ${V.unit} à ${n2(m[0].depth_m)} m, ${n2(m.at(-1).value)} ${V.unit} à ${n2(m.at(-1).depth_m)} m.${S.pv === 'temperature' ? ' Pas de thermocline marquée.' : ''}`;
+    ins.insertAdjacentHTML('afterend', `<p class="note">Courbes : médiane des mesures par tranche de ${n2(step)} m${doubtful ? ', avec les mesures marquées douteuses (il n’y en a pas d’autres pour cette variable)' : ', mesures douteuses exclues'}. Les valeurs brutes sont dans l’onglet Données.</p>`);
     ins.insertAdjacentHTML('afterend', nSt > 1 ? `<p class="note">En orange, cette station. En gris, ${nSt === 2 ? 'l’autre station' : `les ${nSt - 1} autres stations`} de la campagne.</p>` : '');
   } else {
     const s = sel.slice().sort((a, b) => a.time < b.time ? -1 : 1);
