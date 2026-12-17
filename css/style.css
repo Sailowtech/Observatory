@@ -256,3 +256,5 @@ td .row{gap:6px}
 #pending li{padding:8px 0;border-bottom:1px solid var(--line)}
 #ghlink{font-weight:600;color:var(--brand)}
 @media(max-width:1000px){#ghlink{display:none}}
+
+.doubt{margin:.4rem 0 .6rem;padding:.45rem .7rem;border-left:3px solid var(--err);background:color-mix(in srgb,var(--err) 8%,transparent);color:var(--err);font-weight:600;font-size:.9rem}

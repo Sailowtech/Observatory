@@ -109,6 +109,9 @@ function select(s) {
   renderMap(false);
   renderPanel();
 }
+// Avertissement sous le graphique quand toutes les valeurs affichées sont marquées douteuses
+const doubtNote = label => `<p class="doubt" role="note">Valeurs douteuses : toutes les mesures de ${esc(label.toLowerCase())} de cette campagne sont marquées douteuses. Les raisons sont dans la description.</p>`;
+
 // Profil lisible : médiane par tranche de profondeur (descente, palier et remontée confondus).
 // Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles.
 function profileBins(rows, step) {
@@ -219,11 +222,13 @@ async function renderPanel() {
       : best && best.g > .3 && m[0].value - m.at(-1).value > 1
       ? `Thermocline vers ${n0(best.z)} m : l’eau passe de ${n2(m[0].value)} °C en surface à ${n2(m.at(-1).value)} °C au fond.`
       : `${V.label} : ${n2(m[0].value)} ${V.unit} à ${n2(m[0].depth_m)} m, ${n2(m.at(-1).value)} ${V.unit} à ${n2(m.at(-1).depth_m)} m.${S.pv === 'temperature' ? ' Pas de thermocline marquée.' : ''}`;
-    ins.insertAdjacentHTML('afterend', `<p class="note">Courbes : médiane des mesures par tranche de ${n2(step)} m${doubtful ? ', avec les mesures marquées douteuses (il n’y en a pas d’autres pour cette variable)' : ', mesures douteuses exclues'}. Les valeurs brutes sont dans l’onglet Données.</p>`);
+    ins.insertAdjacentHTML('afterend', `<p class="note">Courbes : médiane des mesures par tranche de ${n2(step)} m${doubtful ? '' : ', mesures douteuses exclues'}. Les valeurs brutes sont dans l’onglet Données.</p>`);
+    if (doubtful) el.insertAdjacentHTML('afterend', doubtNote(V.label));
     ins.insertAdjacentHTML('afterend', nSt > 1 ? `<p class="note">En orange, cette station. En gris, ${nSt === 2 ? 'l’autre station' : `les ${nSt - 1} autres stations`} de la campagne.</p>` : '');
   } else {
     const s = sel.slice().sort((a, b) => a.time < b.time ? -1 : 1);
     seriesChart(el, [{ name: V.label, x: s.map(r => r.time), y: s.map(r => r.value) }], `${V.label} (${V.unit})`, V.unit);
+    if (s.length && s.every(r => +r.quality_flag >= 3)) el.insertAdjacentHTML('afterend', doubtNote(V.label));
     const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
     ins.textContent = vals.length ? `${V.label} : moyenne ${n2(mean)} ${V.unit}, de ${n2(Math.min(...vals))} à ${n2(Math.max(...vals))} ${V.unit} (${n0(vals.length)} mesures).` : 'Aucune mesure pour cette variable.';
   }
