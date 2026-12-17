@@ -228,7 +228,8 @@ function renderSitePanel() {
     <p>Lieu suivi · ${n} point${n > 1 ? 's' : ''} de mesure · ${v.length} sortie${v.length > 1 ? 's' : ''}</p>
     ${s.description ? `<p class="note">${esc(s.description)}</p>` : ''}
     <h3 class="h4">Sorties ici</h3>
-    <ul class="latest">${v.map(x => `<li><button data-openat="${esc(x.c.id)}|${x.pos[0].lat}|${x.pos[0].lon}"><b>${esc(x.c.name)}</b><span class="note">${fDate(x.t)} · ${x.pos.length} point${x.pos.length > 1 ? 's' : ''} de mesure</span></button></li>`).join('') || '<li class="note">Aucune mesure ici pour l’instant.</li>'}</ul>
+    <p class="note">Choisissez une sortie pour voir ses profils.</p>
+    <ul class="visits">${v.map(x => `<li><button data-openat="${esc(x.c.id)}|${x.pos[0].lat}|${x.pos[0].lon}" title="Voir les profils de cette sortie"><span><b>${esc(x.c.name)}</b><span class="note">${fDate(x.t)} · ${x.pos.length} point${x.pos.length > 1 ? 's' : ''} de mesure</span></span><span class="go">Voir les profils ›</span></button></li>`).join('') || '<li class="note">Aucune mesure ici pour l’instant.</li>'}</ul>
     <div class="row"><a class="btn" href="#lieu/${encodeURIComponent(s.id)}">Tout ce qui a été mesuré ici</a></div>`;
 }
 

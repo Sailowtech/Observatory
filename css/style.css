@@ -276,3 +276,13 @@ details.about[open]>summary{margin-bottom:6px}
 .sitem:hover{background:#eef6f8}
 .sitelabel{background:none;border:0}
 .sitelabel span{display:inline-block;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.85);font:600 11px/1.4 Montserrat,Helvetica,Arial,sans-serif;color:#0b4f6c;cursor:pointer}
+.sitem.on{border-color:#ffa83e;box-shadow:0 0 0 2px rgba(255,168,62,.35),0 1px 6px rgba(0,0,0,.25)}
+.sitelabel.on span{background:#fff;box-shadow:0 0 0 2px #ffa83e}
+/* sorties d'un lieu : des cartes qui se voient cliquables */
+.visits{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:8px}
+.visits button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;border:1px solid var(--line);border-left:4px solid #ff8a1f;border-radius:8px;background:#fff;transition:background .15s,border-color .15s}
+.visits button:hover{background:#fff6ec;border-color:#ffa83e}
+.visits button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.visits b{display:block;font-weight:600;font-size:14px;color:var(--brand)}
+.visits .note{display:block;margin:2px 0 0}
+.visits .go{flex:none;font-size:12px;font-weight:600;color:#d96b00;white-space:nowrap}
