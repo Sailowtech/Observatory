@@ -8,7 +8,7 @@ window.Obs = window.Obs || {};
 Obs.CONFIG = {
   // Données publiées par le dépôt de données (GitHub Pages), par exemple
   // 'https://sailowtech.github.io/Observatory-data/'
-  DATA_URL: '',
+  DATA_URL: 'https://sailowtech.github.io/Observatory-data/',
   // Dépôt des données : formulaire de contribution, signalements, demandes d'ajout
   DATA_REPO: 'Sailowtech/Observatory-data',
 
