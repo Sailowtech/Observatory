@@ -288,6 +288,8 @@ details.about[open]>summary{margin-bottom:6px}
 .visits .go{flex:none;font-size:12px;font-weight:600;color:#d96b00;white-space:nowrap}
 .sitem.zone{font-size:13px;padding:4px 12px 4px 4px;border-color:#072b5d;color:#072b5d}
 .sitem.zone b{background:#072b5d;min-width:26px;height:26px;border-radius:13px}
+.sitem.zone.on{border-color:#ffa83e}
+.sitem.zone.on b{background:#ff8a1f}
 /* échantillons */
 table.samp{font-size:13px;margin:4px 0 6px}
 table.samp td{padding:5px 8px}

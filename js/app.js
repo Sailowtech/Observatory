@@ -148,11 +148,16 @@ function renderMap(fit) {
   // Vue large : un lieu qui a au moins 2 mesures remplace ses points par une étiquette
   const grouped = new Set(wide ? [...bySite].filter(([, l]) => l.length > 1).map(([id]) => id) : []);
   S.map.setData({ points: points.filter(p => !hidden.has(p) && !grouped.has(p.properties.site)), lines: lines.filter(l => !hidden.has(l)) });
+  // La sélection (un point, un trajet) est rangée dans une étiquette : c'est l'étiquette qui passe en orange, pas d'anneau.
+  const isSel = f => S.sel?.cid && f.properties.cid === S.sel.cid && (f.properties.kind === 'track' || key(f.properties.lat, f.properties.lon) === key(S.sel.lat, S.sel.lon));
+  const selPt = S.sel?.cid ? points.find(isSel) : null;
+  const zoneOn = [...byZone].find(([, g]) => g.items.some(isSel))?.[0];
+  const siteOn = !zoneOn && selPt && grouped.has(selPt.properties.site) ? selPt.properties.site : null;
   S.map.setSites([
-    ...[...byZone].map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: z, lat: g.lat, lon: g.lon, grouped: true, count: g.items.length })),
+    ...[...byZone].map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: z, lat: g.lat, lon: g.lon, grouped: true, count: g.items.length, hot: z === zoneOn })),
     ...[...bySite].filter(([id]) => { const s = siteById(id); return !byZone.has(zoneAt(s.lon, s.lat)); }).map(([id, l]) => {
       const s = siteById(id);
-      return { ...s, grouped: grouped.has(id), count: l.length, labelDy: S.map.pxOf(s.lat, s.lon, s.radius_m) };
+      return { ...s, grouped: grouped.has(id), count: l.length, labelDy: S.map.pxOf(s.lat, s.lon, s.radius_m), hot: id === siteOn };
     })
   ]);
   const showSt = $('#k-fixed').checked;

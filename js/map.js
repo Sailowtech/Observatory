@@ -236,7 +236,7 @@ function createMap(el, cfg, onSelect, onZoom) {
       sites = list;
       gSites.clearLayers();
       for (const s of list) {
-        const on = s.id === selSite;
+        const on = s.id === selSite || s.hot;     // hot : la sélection est rangée dans cette étiquette
         if (s.grouped) {
           const html = `<span class="sitem${on ? ' on' : ''}${s.zone ? ' zone' : ''}"><b>${s.count}</b><span>${s.name}</span></span>`;
           L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'sitemark', html, iconSize: null, iconAnchor: [14, 14] }), title: s.name, keyboard: true, riseOnHover: true })
@@ -261,7 +261,7 @@ function createMap(el, cfg, onSelect, onZoom) {
       gSel.clearLayers();
       const site = s && s.kind === 'site' ? s.id : null;
       if (site !== selSite) { selSite = site; this.setSites(sites); }
-      if (site) return;
+      if (site || sites.some(x => x.hot && x.grouped)) return;   // sélection cachée dans une étiquette orange
       // même renderer que les points : un second canvas recouvrirait la carte et bloquerait les clics
       if (s && s.kind !== 'track' && s.lat != null) L.circleMarker([s.lat, s.lon], { renderer, radius: s.kind === 'station' ? 17 : 13, color: '#ffa83e', weight: 3, fill: false, interactive: false }).addTo(gSel);
     },
