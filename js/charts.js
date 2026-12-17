@@ -111,12 +111,14 @@ function samplesChart(el, items, yTitle, unit) {
   const data = [{
     type: 'bar', x, y,
     marker: { color: items.map(i => i.main ? acc : base), opacity: items.map(i => i.doubtful ? .35 : i.main ? 1 : .8) },
-    text: items.map(i => i.value == null ? 'n.d.' : ''), textposition: 'outside', cliponaxis: false,
+    text: items.map(i => i.value == null ? (i.main ? '<b>n.d.</b>' : 'n.d.') : ''), textposition: 'outside', cliponaxis: false,
+    textfont: { color: items.map(i => i.main ? acc : color('--mute')) },
     customdata: items.map(i => i.value == null ? 'non détecté' : (+i.value.toPrecision(3)).toLocaleString('fr-CH') + ' ' + unit + (i.doubtful ? ' (douteuse)' : '')),
     hovertemplate: '%{customdata}<extra>%{x}</extra>'
   }];
   Plotly.react(el, data, layout({ margin: { l: 56, r: 12, t: 16, b: 96 }, bargap: .25,
-    xaxis: { tickangle: -45, tickfont: { size: 10 }, type: 'category' }, yaxis: { title: { text: yTitle }, rangemode: 'tozero' } }), OPTS);
+    xaxis: { tickangle: -45, tickfont: { size: 10 }, type: 'category', tickvals: x,
+      ticktext: items.map(i => i.main ? `<b><span style="color:${acc}">${i.name}</span></b>` : i.name) }, yaxis: { title: { text: yTitle }, rangemode: 'tozero' } }), OPTS);
 }
 
 const resizeCharts = root => root.querySelectorAll('.js-plotly-plot').forEach(el => Plotly.Plots.resize(el));

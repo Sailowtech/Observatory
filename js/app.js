@@ -462,11 +462,11 @@ function renderSamplePanel(c, R, p) {
     </div>` : ''}
     <h3 class="h4">Dans cet échantillon</h3>
     ${found.length ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3 ? ' class="dim"' : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${x.r.quality_flag === 3 ? 'douteuse' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Aucun composé détecté.</p>'}
-    ${nd.length ? `<p class="note">Non détectés (${nd.length}) : ${nd.map(x => esc(S.cat[x.v].label)).join(', ')}.</p>` : ''}
+    ${nd.length ? `<p class="note">Non détectés dans ${esc(cur.id)} (${nd.length}) : ${nd.map(x => esc(S.cat[x.v].label)).join(', ')}.</p>` : ''}
     <h3 class="h4">Comparer les échantillons</h3>
     <div class="seg" role="group" aria-label="Composé">${det.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
     <div id="pchart" class="chart"></div>
-    <p class="note caption">En orange, cet échantillon. Barres claires : valeurs douteuses. « n.d. » : non détecté.</p>
+    <p class="note caption">Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. Barres claires : valeurs douteuses. « n.d. » : non détecté.</p>
     <div class="row">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">Fiche complète</a>`}<button data-dl="${esc(c.id)}">Télécharger le CSV</button><button data-cite="${esc(c.id)}">Citer</button><button data-report="campaign:${esc(c.id)}">Signaler un problème</button></div>
     ${c.description ? `<details class="about" open><summary>À propos de cette campagne</summary>${descHtml(c.description)}<p class="note">Licence ${esc(c.license)}.</p></details>` : `<p class="note">Licence ${esc(c.license)}.</p>`}`;
   Obs.samplesChart($('#pchart'), list.map(s => { const r = val(s.id, S.pv); return { name: s.id + (s.site ? ' · ' + s.site : ''), value: r ? +r.value : null, doubtful: r?.quality_flag === 3, main: s === cur }; }), `${V.label} (${V.unit})`, V.unit);
