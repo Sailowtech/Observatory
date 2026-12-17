@@ -63,6 +63,16 @@ function inSpan(t) {
   if (S.span === '12m') return Date.now() - Date.parse(t) <= 365.25 * 864e5;
   return t.slice(0, 4) === S.span;
 }
+// La sélection a-t-elle encore quelque chose à montrer dans la période choisie ?
+// Point d'une campagne : ce point-là (ou, pour un trajet, n'importe quel point) ; lieu : un de ses profils.
+function selInSpan() {
+  const s = S.sel;
+  if (s.kind === 'site') return posAtSite(s.id).some(p => inSpan(p.t_start));
+  if (!s.cid) return true;
+  const pts = S.stations.filter(p => p.campaign_id === s.cid);
+  const here = s.lat != null ? pts.filter(p => key(p.lat, p.lon) === key(s.lat, s.lon)) : [];
+  return (here.length ? here : pts).some(p => inSpan(p.t_start));
+}
 function renderSpanSelect() {
   const f = $('#f-span'); if (!f) return;
   const years = [...new Set(S.stations.map(p => (p.t_start || '').slice(0, 4)).filter(Boolean))].sort().reverse();
@@ -991,7 +1001,11 @@ async function reload() {
 
 function wire() {
   addEventListener('hashchange', route);
-  $('#f-span').addEventListener('change', e => { S.span = e.target.value; renderMap(false); });   // on reste au même endroit
+  $('#f-span').addEventListener('change', e => {   // on reste au même endroit
+    S.span = e.target.value;
+    if (S.sel && !selInSpan()) { S.sel = null; $('#f-camp').value = 'all'; renderPanel(); }
+    renderMap(false);
+  });
   $('#f-camp').addEventListener('change', e => {
     if (e.target.value !== 'all') return openCampaign(e.target.value);
     S.sel = null; renderMap(true); renderPanel();
