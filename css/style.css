@@ -269,3 +269,10 @@ details.about[open]>summary{margin-bottom:6px}
 .about .dpart{margin:0 0 10px}
 .about .dpart h4{margin:0 0 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
 .about .dpart p{margin:0;font-size:13.5px;line-height:1.5}
+/* lieux suivis */
+.sitemark{background:none;border:0}
+.sitem{display:inline-flex;align-items:center;gap:6px;transform:translate(0,0);white-space:nowrap;padding:3px 10px 3px 3px;border-radius:16px;background:#fff;border:2px solid #0b4f6c;box-shadow:0 1px 6px rgba(0,0,0,.25);font:600 12px/1 Montserrat,Helvetica,Arial,sans-serif;color:#0b4f6c;cursor:pointer}
+.sitem b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:#ff8a1f;color:#fff;font-size:12px}
+.sitem:hover{background:#eef6f8}
+.sitelabel{background:none;border:0}
+.sitelabel span{display:inline-block;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.85);font:600 11px/1.4 Montserrat,Helvetica,Arial,sans-serif;color:#0b4f6c;cursor:pointer}

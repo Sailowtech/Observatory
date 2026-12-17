@@ -60,6 +60,7 @@ function githubBackend() {
     },
     async catalogue() { return idx.variables; },
     async zones() { return idx.zones; },
+    async sites() { return idx.sites || []; },
     async campaigns() { return idx.campaigns.map(({ positions, ...c }) => ({ ...c, status: 'validated' })); },
     async stations() { return idx.campaigns.flatMap(c => c.positions.map(p => ({ ...p, campaign_id: c.id }))); },
     async measurements(cid) {

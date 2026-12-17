@@ -2,6 +2,10 @@
 // d'exemple générées en mémoire.
 (function () {
 // Zones connues (copie de zones.json du dépôt de données), pour les vérifications en mode démo
+// Lieux suivis régulièrement (fictifs ici) : en vrai, sites.json du dépôt de données
+const SITES = [
+  { id: 'ouchy', name: 'Au large d’Ouchy', lat: 46.4925, lon: 6.625, radius_m: 900, description: 'Lieu fictif de la démonstration : deux sorties, en juillet et en septembre.' }
+];
 const ZONES = [
   {
     name: 'Léman',
@@ -104,6 +108,7 @@ function demoBackend() {
     mode: 'demo',
     async catalogue() { return CATALOGUE; },
     async zones() { return ZONES; },
+    async sites() { return SITES; },
     async refresh() { return false; },
     async campaigns() { return pub.map(c => ({ ...c, published_at: c.submitted_at })); },
     async stations() { return pub.flatMap(c => stationsOf(c.id, M[c.id])); },

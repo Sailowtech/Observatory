@@ -81,6 +81,28 @@ function stationChart(el, d, yTitle, unit) {
   Plotly.react(el, data, layout({ xaxis: { type: 'date' }, yaxis: { title: { text: yTitle } } }), OPTS);
 }
 
+// Profils d'un même lieu à des dates différentes : du plus ancien (clair) au plus récent (foncé).
+// traces : [{ name, x: valeurs, y: profondeurs }] triées par date
+function timeProfilesChart(el, traces, xTitle, unit) {
+  const a = [168, 214, 226], b = [7, 43, 93], n = traces.length;
+  const col = i => { const f = n > 1 ? i / (n - 1) : 1; return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',')})`; };
+  const data = traces.map((t, i) => ({
+    type: 'scatter', mode: 'lines', x: t.x, y: t.y, name: t.name,
+    line: { color: col(i), width: 2.2 },
+    hovertemplate: `%{x:.2f} ${unit} à %{y:.1f} m<extra>${t.name}</extra>`
+  }));
+  const xs = traces.flatMap(t => t.x.map(Number)).filter(Number.isFinite);
+  const xaxis = { title: { text: xTitle } };
+  if (xs.length) {
+    const lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2;
+    const span = Math.max(Math.abs(mid) * .02, unit === '°C' ? 1 : 0);
+    if (hi - lo < span) xaxis.range = [mid - span / 2, mid + span / 2];
+  }
+  // au-delà de 8 profils la légende prend trop de place : la date reste au survol
+  Plotly.react(el, data, layout({ showlegend: n <= 8, legend: { orientation: 'h', x: 0, y: -0.32, yanchor: 'top', font: { size: 11 } }, margin: { l: 56, r: 12, t: 8, b: n <= 8 ? 96 : 48 },
+    xaxis, yaxis: { title: { text: 'Profondeur (m)' }, autorange: 'reversed' } }), OPTS);
+}
+
 const resizeCharts = root => root.querySelectorAll('.js-plotly-plot').forEach(el => Plotly.Plots.resize(el));
-  Object.assign(Obs, { profileChart, seriesChart, stationChart, resizeCharts });
+  Object.assign(Obs, { profileChart, seriesChart, stationChart, timeProfilesChart, resizeCharts });
 })();

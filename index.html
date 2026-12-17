@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#072b5d">
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
-<link href="css/style.css?v=26" rel="stylesheet">
+<link href="css/style.css?v=30" rel="stylesheet">
 </head>
 <body>
 <header class="topbar">
@@ -35,6 +35,7 @@
     <div id="map" class="map" role="region" aria-label="Carte des mesures"></div>
     <div class="mapctrl" role="group" aria-label="Filtres de la carte">
       <label class="lab" for="f-camp">Aller à une campagne<select id="f-camp"><option value="all">Vue d’ensemble</option></select></label>
+      <label class="lab" for="f-span">Période<select id="f-span"><option value="all">Toute la période</option></select></label>
       <div class="types">
         <label class="ck"><input type="checkbox" id="k-profile" checked><span class="dot" style="background:#ff8a1f"></span>Profils</label>
         <label class="ck"><input type="checkbox" id="k-track" checked><span class="dot" style="background:#2fb4b6"></span>Trajets</label>
@@ -136,6 +137,8 @@
 
 <section id="v-fiche" class="page" hidden></section>
 
+<section id="v-lieu" class="page" hidden></section>
+
 <section id="v-donnees" class="page" hidden>
   <h2>Utiliser nos données</h2>
   <div class="cols2">
@@ -171,13 +174,13 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
 <!-- Scripts classiques (pas de modules) : le site marche aussi ouvert directement depuis le dossier -->
-<script src="js/config.js?v=26"></script>
-<script src="js/csv.js?v=26"></script>
-<script src="js/demo-stations.js?v=26"></script>
-<script src="js/demo.js?v=26"></script>
-<script src="js/data.js?v=26"></script>
-<script src="js/map.js?v=26"></script>
-<script src="js/charts.js?v=26"></script>
-<script src="js/app.js?v=26"></script>
+<script src="js/config.js?v=30"></script>
+<script src="js/csv.js?v=30"></script>
+<script src="js/demo-stations.js?v=30"></script>
+<script src="js/demo.js?v=30"></script>
+<script src="js/data.js?v=30"></script>
+<script src="js/map.js?v=30"></script>
+<script src="js/charts.js?v=30"></script>
+<script src="js/app.js?v=30"></script>
 </body>
 </html>

@@ -158,7 +158,7 @@ function ramp(t) {
   return `rgb(${S[i].map((x, k) => Math.round(x + (S[i + 1][k] - x) * f)).join(',')})`;
 }
 
-function createMap(el, cfg, onSelect) {
+function createMap(el, cfg, onSelect, onZoom) {
   // fadeAnimation coupé : sinon, quand le navigateur ralentit l'animation (onglet en arrière-plan),
   // les tuiles du zoom précédent restent affichées (noms de lieux géants et flous)
   const map = L.map(el, { zoomSnap: .25, preferCanvas: true, fadeAnimation: false, scrollWheelZoom: false })
@@ -188,7 +188,9 @@ function createMap(el, cfg, onSelect) {
 
   const renderer = L.canvas({ padding: .2, tolerance: 6 });
   const gLines = L.layerGroup().addTo(map), gValues = L.layerGroup().addTo(map);
+  const gSites = L.layerGroup().addTo(map);
   const gPoints = L.layerGroup().addTo(map), gStations = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map);
+  if (onZoom) map.on('zoomend', () => onZoom(map.getZoom()));
   const ll = ([lon, lat]) => [lat, lon];
   let stKey = '';
 
@@ -221,6 +223,30 @@ function createMap(el, cfg, onSelect) {
           .addTo(gStations);
       }
     },
+    // Lieux suivis. Vue large : une étiquette par lieu (nom + nombre de mesures) à la place de ses points.
+    // Vue rapprochée : un cercle discret montre son rayon, les points sont affichés.
+    setSites(list) {
+      gSites.clearLayers();
+      for (const s of list) {
+        if (s.grouped) {
+          const html = `<span class="sitem"><b>${s.count}</b><span>${s.name}</span></span>`;
+          L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'sitemark', html, iconSize: null, iconAnchor: [14, 14] }), title: s.name, keyboard: true, riseOnHover: true })
+            .on('click', () => onSelect({ kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
+            .addTo(gSites);
+        } else {
+          // trait clair bordé de sombre : visible sur l'eau foncée comme sur les fonds clairs
+          L.circle([s.lat, s.lon], { renderer, radius: s.radius_m, color: '#072b5d', opacity: .45, weight: 3.5, fill: true, fillColor: '#fff', fillOpacity: .07, interactive: false }).addTo(gSites);
+          L.circle([s.lat, s.lon], { renderer, radius: s.radius_m, color: '#fff', opacity: .9, weight: 1.4, dashArray: '5 4', fill: false, interactive: false }).addTo(gSites);
+          L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'sitelabel', html: `<span>${s.name}</span>`, iconSize: null, iconAnchor: [0, s.labelDy + 20] }), interactive: true, keyboard: false })
+            .on('click', () => onSelect({ kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
+            .addTo(gSites);
+        }
+      }
+    },
+    zoom: () => map.getZoom(),
+    // pixels entre le centre d'un lieu et le bord de son cercle, au zoom actuel (pour placer l'étiquette)
+    pxOf(lat, lon, m) { const a = map.latLngToContainerPoint([lat, lon]), b = map.latLngToContainerPoint([lat + m / 111320, lon]); return Math.abs(a.y - b.y); },
+    flyTo(lat, lon, z) { map.setView([lat, lon], z, { animate: false }); },
     select(s) {
       gSel.clearLayers();
       // même renderer que les points : un second canvas recouvrirait la carte et bloquerait les clics

@@ -16,7 +16,7 @@ const STATUS = { validated: 'Validé', pending: 'En attente', rejected: 'Rejeté
 const ICON = { ok: '✓', info: 'i', warn: '!', err: '✕' };
 const badge = s => `<span class="badge b-${s}">${STATUS[s]}</span>`;
 
-const S = { be: null, view: 'carte', fmap: null, zones: [], cat: {}, camps: [], stations: [], perm: [], latest: [], period: '7j', sv: null, sel: null, pv: null, cache: new Map(), text: '', file: null, table: null, checks: [], map: null, fitted: false };
+const S = { be: null, view: 'carte', fmap: null, zones: [], sites: [], span: 'all', cat: {}, camps: [], stations: [], perm: [], latest: [], period: '7j', sv: null, sel: null, pv: null, cache: new Map(), text: '', file: null, table: null, checks: [], map: null, fitted: false };
 const dataBase = () => S.be.base || 'https://sailowtech.github.io/Observatory-data/';
 // Le panneau de mesures s'affiche sur la carte, ou dans l'onglet Graphique d'une fiche
 const panelEl = () => S.view === 'fiche' ? $('#fpanel') : $('#panel');
@@ -43,6 +43,33 @@ function fAgo(t) {
   return `il y a ${Math.round(s / 86400)} jours`;
 }
 const startOf = cid => stOf(cid).reduce((a, s) => !a || s.t_start < a ? s.t_start : a, null);
+
+// ---------------------------------------------------------------- lieux et période
+// Distance en mètres (assez précise à l'échelle d'un lac)
+const distM = (a1, o1, a2, o2) => { const k = Math.PI / 180, x = (o2 - o1) * k * Math.cos((a1 + a2) / 2 * k), y = (a2 - a1) * k; return Math.hypot(x, y) * 6371e3; };
+const siteById = id => S.sites.find(s => s.id === id);
+// Lieu suivi d'une position : le plus proche dont le rayon la contient
+function siteOf(lat, lon) {
+  let best = null, bd = Infinity;
+  for (const s of S.sites) { const d = distM(+lat, +lon, s.lat, s.lon); if (d <= s.radius_m && d < bd) { best = s; bd = d; } }
+  return best;
+}
+// Profils rattachés à un lieu (toutes périodes). Les trajets le traversent seulement : ils n'en font pas partie.
+const posAtSite = id => S.stations.filter(p => { const c = camp(p.campaign_id); return c?.status === 'validated' && c.kind === 'profile' && siteOf(p.lat, p.lon)?.id === id; });
+// Période choisie sous la carte : 'all', '12m' ou une année
+function inSpan(t) {
+  if (S.span === 'all' || !t) return true;
+  if (S.span === '12m') return Date.now() - Date.parse(t) <= 365.25 * 864e5;
+  return t.slice(0, 4) === S.span;
+}
+function renderSpanSelect() {
+  const f = $('#f-span'); if (!f) return;
+  const years = [...new Set(S.stations.map(p => (p.t_start || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  f.innerHTML = `<option value="all">Toute la période</option><option value="12m">12 derniers mois</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}`;
+  f.value = [...f.options].some(o => o.value === S.span) ? S.span : 'all';
+  S.span = f.value;
+}
+const SITE_ZOOM = 12;        // en dessous : les mesures d'un lieu sont regroupées sous son étiquette
 
 function rows(cid) {
   if (!S.cache.has(cid)) S.cache.set(cid, S.be.measurements(cid).catch(e => { S.cache.delete(cid); throw e; }));
@@ -76,14 +103,25 @@ function visible() {
 }
 function renderMap(fit) {
   const vis = visible(), points = [], lines = [], coords = [];
+  const wide = S.map.zoom() < SITE_ZOOM, bySite = new Map();
   for (const c of vis) {
-    const st = stOf(c.id);
+    const st = stOf(c.id).filter(s => inSpan(s.t_start));
     st.forEach(s => coords.push([s.lon, s.lat]));
     if (c.kind === 'track' && st.length > 1) {
       lines.push(line(st.slice().sort((a, b) => a.t_start < b.t_start ? -1 : 1).map(s => [s.lon, s.lat]), { cid: c.id, kind: 'track', sel: S.sel?.cid === c.id }));
-    } else st.forEach(s => points.push(point(s.lon, s.lat, { cid: c.id, kind: c.kind, lat: s.lat, lon: s.lon })));
+    } else st.forEach(s => {
+      const site = c.kind === 'profile' && siteOf(s.lat, s.lon);
+      if (site) { if (!bySite.has(site.id)) bySite.set(site.id, []); bySite.get(site.id).push(s); }
+      points.push(point(s.lon, s.lat, { cid: c.id, kind: c.kind, lat: s.lat, lon: s.lon, site: site ? site.id : null }));
+    });
   }
-  S.map.setData({ points, lines });
+  // Vue large : un lieu qui a au moins 2 mesures remplace ses points par une étiquette
+  const grouped = new Set(wide ? [...bySite].filter(([, l]) => l.length > 1).map(([id]) => id) : []);
+  S.map.setData({ points: points.filter(p => !grouped.has(p.properties.site)), lines });
+  S.map.setSites([...bySite].map(([id, l]) => {
+    const s = siteById(id);
+    return { ...s, grouped: grouped.has(id), count: l.length, labelDy: S.map.pxOf(s.lat, s.lon, s.radius_m) };
+  }));
   const showSt = $('#k-fixed').checked;
   const st = showSt ? S.perm.map(s => ({ s, p: posOf(s) })).filter(x => x.p) : [];
   st.forEach(x => coords.push([x.p[1], x.p[0]]));
@@ -112,6 +150,10 @@ function pickProfile(k) {
   renderPanel();
 }
 function select(s) {
+  if (s?.kind === 'site') {                     // clic sur un lieu : on s'en approche et on le décrit
+    const site = siteById(s.id), l = posAtSite(s.id);
+    if (S.view !== 'fiche' && site) { if (S.map.zoom() < SITE_ZOOM + 1) S.map.fit(l.length ? l.map(p => [p.lon, p.lat]) : [[site.lon, site.lat]]); }
+  }
   S.sel = s;
   if ($('#f-camp')) $('#f-camp').value = s?.cid && [...$('#f-camp').options].some(o => o.value === s.cid) ? s.cid : 'all';
   renderMap(false);
@@ -158,16 +200,84 @@ function profileBins(rows, step) {
   return { z: ks.map(k => k * step), v: ks.map(k => med(bins.get(k))), doubtful: !good.length && rows.length > 0 };
 }
 
-function openCampaign(cid) {
+// pos (facultatif) : ouvre directement ce profil-là et s'en approche
+function openCampaign(cid, pos) {
   const c = camp(cid), st = stOf(cid);
   if (!c || !st.length) return;
   $('#f-camp').value = c.status === 'validated' ? cid : 'all';
   $('#k-' + c.kind).checked = true;
-  S.sel = { cid, kind: c.kind, lat: st[0].lat, lon: st[0].lon };
+  if (!st.every(s => inSpan(s.t_start))) { S.span = 'all'; $('#f-span').value = 'all'; }
+  S.sel = { cid, kind: c.kind, lat: pos ? pos.lat : st[0].lat, lon: pos ? pos.lon : st[0].lon };
   location.hash = 'carte';
   renderMap(false);
-  S.map.fit(st.map(s => [s.lon, s.lat]));   // on va voir ses points, les autres restent affichés
+  S.map.fit(pos ? [[pos.lon, pos.lat]] : st.map(s => [s.lon, s.lat]));   // on va voir ses points, les autres restent affichés
   renderPanel();
+}
+
+// ---------------------------------------------------------------- lieux : panneau et page
+// Sorties faites à un lieu : une ligne par campagne, avec ses profils, de la plus récente à la plus ancienne
+function siteVisits(id) {
+  const by = new Map();
+  for (const p of posAtSite(id)) { if (!by.has(p.campaign_id)) by.set(p.campaign_id, []); by.get(p.campaign_id).push(p); }
+  return [...by].map(([cid, l]) => ({ c: camp(cid), pos: l.sort((a, b) => a.t_start < b.t_start ? -1 : 1), t: l.reduce((a, p) => !a || p.t_start < a ? p.t_start : a, null) }))
+    .sort((a, b) => a.t < b.t ? 1 : -1);
+}
+function renderSitePanel() {
+  const s = siteById(S.sel.id), v = siteVisits(s.id), n = v.reduce((a, x) => a + x.pos.length, 0);
+  panelEl().innerHTML = `<h2>${esc(s.name)}</h2>
+    <p>Lieu suivi · ${n} point${n > 1 ? 's' : ''} de mesure · ${v.length} sortie${v.length > 1 ? 's' : ''}</p>
+    ${s.description ? `<p class="note">${esc(s.description)}</p>` : ''}
+    <h3 class="h4">Sorties ici</h3>
+    <ul class="latest">${v.map(x => `<li><button data-openat="${esc(x.c.id)}|${x.pos[0].lat}|${x.pos[0].lon}"><b>${esc(x.c.name)}</b><span class="note">${fDate(x.t)} · ${x.pos.length} point${x.pos.length > 1 ? 's' : ''} de mesure</span></button></li>`).join('') || '<li class="note">Aucune mesure ici pour l’instant.</li>'}</ul>
+    <div class="row"><a class="btn" href="#lieu/${encodeURIComponent(s.id)}">Tout ce qui a été mesuré ici</a></div>`;
+}
+
+// #lieu/<id> : tout ce qui a été mesuré à un lieu, avec les profils superposés au fil du temps
+let siteKey = null;
+async function renderSitePage() {
+  const id = decodeURIComponent(location.hash.slice(1).split('/')[1] || ''), s = siteById(id), root = $('#v-lieu');
+  if (!s) { siteKey = null; root.innerHTML = `<p class="crumb"><a href="#carte">Carte</a> / Lieu</p><h2>Lieu introuvable</h2>`; return; }
+  const v = siteVisits(id), all = v.flatMap(x => x.pos.map(p => ({ ...p, c: x.c })));
+  if (siteKey !== id) {
+    siteKey = id;
+    const t0 = all.reduce((a, p) => !a || p.t_start < a ? p.t_start : a, null), t1 = all.reduce((a, p) => !a || p.t_start > a ? p.t_start : a, null);
+    root.innerHTML = `<p class="crumb"><a href="#carte">Carte</a> / Lieu</p>
+      <div class="fhead"><h2>${esc(s.name)}</h2><p>Lieu suivi · ${all.length} point${all.length > 1 ? 's' : ''} de mesure · ${v.length} sortie${v.length > 1 ? 's' : ''}${t0 ? ` · ${fDate(t0) === fDate(t1) ? fDate(t0) : `du ${fDate(t0)} au ${fDate(t1)}`}` : ''}</p></div>
+      ${s.description ? `<p class="lead">${esc(s.description)}</p>` : ''}
+      <div class="mapgrid"><div><div id="lmap" class="map small"></div><p class="note">Centre ${n2(s.lat)} N, ${n2(s.lon)} E · rayon ${n0(s.radius_m)} m : toute mesure faite dans ce cercle est rattachée au lieu.</p></div>
+        <aside class="panel"><h3 class="h4">Profils au fil du temps</h3><div class="seg" role="group" aria-label="Variable" id="lvars"></div><div id="lchart" class="chart"></div><p class="note caption" id="lcap"></p></aside></div>
+      <h3>Toutes les mesures</h3>
+      <div class="scroll"><table><thead><tr><th>Début</th><th>Campagne</th><th>Profondeur max</th><th></th></tr></thead><tbody>
+      ${all.sort((a, b) => a.t_start < b.t_start ? 1 : -1).map(p => `<tr><td>${fDT(p.t_start)}</td><td>${esc(p.c.name)}</td><td>${p.max_depth != null ? n1(p.max_depth) + ' m' : '–'}</td>
+        <td><div class="row"><button data-openat="${esc(p.c.id)}|${p.lat}|${p.lon}">Carte</button><a class="btn" href="${ficheHash({ kind: 'campaign', id: p.c.id })}">Fiche</a></div></td></tr>`).join('')}</tbody></table></div>`;
+    document.title = `${s.name} – Sailowtech Observatory`;
+    S.lmap = createMap($('#lmap'), CONFIG, x => { if (x.cid) openCampaign(x.cid, x); });
+    S.lmap.setData({ points: all.map(p => point(p.lon, p.lat, { cid: p.c.id, kind: p.c.kind, lat: p.lat, lon: p.lon })), lines: [] });
+    S.lmap.setSites([{ ...s, grouped: false, count: all.length, labelDy: 0 }]);
+    S.lmap.fit([[s.lon, s.lat], ...all.map(p => [p.lon, p.lat])]);
+    S.lmap.setSites([{ ...s, grouped: false, count: all.length, labelDy: S.lmap.pxOf(s.lat, s.lon, s.radius_m) }]);
+  }
+  await renderSiteChart(s, v);
+}
+async function renderSiteChart(s, v) {
+  const el = $('#lchart'); if (!el) return;
+  // mesures de chaque sortie faites dans le cercle du lieu, découpées en profils
+  const R = (await Promise.all(v.filter(x => x.c.kind === 'profile').map(x => rows(x.c.id)))).flat()
+    .filter(r => r.depth_m != null && r.quality_flag !== 4 && distM(+r.lat, +r.lon, s.lat, s.lon) <= s.radius_m);
+  const vars = [...new Set(R.map(r => r.variable))].filter(x => S.cat[x]);
+  if (!vars.length) { el.innerHTML = '<p class="note">Pas encore de profil à ce lieu.</p>'; $('#lvars').innerHTML = ''; return; }
+  if (!vars.includes(S.lv)) S.lv = vars.includes('temperature') ? 'temperature' : vars[0];
+  $('#lvars').innerHTML = vars.map(x => `<button data-lv="${esc(x)}" aria-pressed="${x === S.lv}">${esc(S.cat[x].label)}</button>`).join('');
+  const V = S.cat[S.lv], sel = R.filter(r => r.variable === S.lv), cast = castsOf(sel);
+  const zmax = Math.max(...sel.map(r => +r.depth_m)), step = zmax <= 15 ? .5 : zmax <= 120 ? 1 : 5;
+  const groups = new Map();
+  for (const r of sel) { const k = cast(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const traces = [...groups.values()].map(g => {
+    const b = profileBins(g, step), t = g.reduce((a, r) => !a || r.time < a ? r.time : a, null);
+    return { name: fDT(t), t, x: b.v, y: b.z, doubtful: b.doubtful };
+  }).filter(x => x.x.length).sort((a, b) => a.t < b.t ? -1 : 1);
+  Obs.timeProfilesChart(el, traces, `${V.label} (${V.unit})`, V.unit);
+  $('#lcap').textContent = `${traces.length} profil${traces.length > 1 ? 's' : ''}, du plus ancien (clair) au plus récent (foncé). Médiane par tranche de ${n2(step)} m${traces.some(x => x.doubtful) ? ' ; certains profils n’ont que des mesures douteuses' : ', mesures douteuses exclues'}.`;
 }
 
 let panelTok = 0;
@@ -175,6 +285,7 @@ async function renderPanel() {
   const tok = ++panelTok, p = panelEl();
   if (!p) return;
   if (S.sel?.kind === 'station' && permSt(S.sel.sid)) return renderStationPanel(tok);
+  if (S.sel?.kind === 'site' && siteById(S.sel.id)) return renderSitePanel();
   delete p.dataset.sid;
   const c = S.sel && camp(S.sel.cid);
   if (!c) {
@@ -218,6 +329,7 @@ async function renderPanel() {
       ${c.kind !== 'track' ? `<div><span>Position</span><b>${(+f.lat).toFixed(3)} N, ${(+f.lon).toFixed(3)} E</b></div>` : ''}
       ${depths.length ? `<div><span>Profondeur max</span><b>${n2(Math.max(...depths))} m</b></div>` : ''}
       <div><span>Organisation</span><b>${esc(c.organization)}</b></div>
+      ${siteOf(f.lat, f.lon) ? `<div><span>Lieu suivi</span><b><a href="#lieu/${encodeURIComponent(siteOf(f.lat, f.lon).id)}">${esc(siteOf(f.lat, f.lon).name)}</a></b></div>` : ''}
       <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number ? ` (${esc(c.serial_number)})` : ''}</b></div>
       <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div>
     </div>
@@ -766,13 +878,15 @@ df = pd.read_csv("${b}campaigns/" + c["id"] + "/data.csv")`;
 }
 
 // ---------------------------------------------------------------- navigation
-const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'fiche'];
+const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'fiche', 'lieu'];
 function route() {
   const h = location.hash.slice(1).split('/')[0], v = VIEWS.includes(h) ? h : 'carte', was = S.view;
   VIEWS.forEach(x => { $('#v-' + x).hidden = x !== v; });
   document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   S.view = v;
   document.body.dataset.view = v;
+  if (v === 'lieu') { if (was !== 'lieu') window.scrollTo(0, 0); siteKey = null; renderSitePage().catch(e => fail(e, 'Lieu')); return; }
+  if (was === 'lieu') { $('#v-lieu').innerHTML = ''; siteKey = null; S.lmap = null; document.title = 'Sailowtech Observatory'; }
   if (v === 'fiche') {
     if (was !== 'fiche') { $('#panel').innerHTML = ''; window.scrollTo(0, 0); }
     renderFiche();
@@ -782,18 +896,20 @@ function route() {
   if (v === 'carte') { S.map.resize(); resizeCharts($('#panel')); }
 }
 function renderAll() {
-  renderHeader(); renderCampSelect(); renderMap(!S.fitted); S.fitted = true;
+  renderHeader(); renderCampSelect(); renderSpanSelect(); renderMap(!S.fitted); S.fitted = true;
   renderPanel(); renderCampaigns(); renderContrib(); renderStationsPage();
   if (S.view === 'fiche') { ficheKey = null; renderFiche(); }
+  if (S.view === 'lieu') { siteKey = null; renderSitePage().catch(e => fail(e, 'Lieu')); }
 }
 async function reload() {
   S.cache.clear();
-  [S.camps, S.stations, S.perm, S.latest] = await Promise.all([S.be.campaigns(), S.be.stations(), S.be.permStations(), S.be.latest()]);
+  [S.camps, S.stations, S.perm, S.latest, S.sites] = await Promise.all([S.be.campaigns(), S.be.stations(), S.be.permStations(), S.be.latest(), S.be.sites ? S.be.sites() : []]);
   renderAll();
 }
 
 function wire() {
   addEventListener('hashchange', route);
+  $('#f-span').addEventListener('change', e => { S.span = e.target.value; renderMap(true); });
   $('#f-camp').addEventListener('change', e => {
     if (e.target.value !== 'all') return openCampaign(e.target.value);
     S.sel = null; renderMap(true); renderPanel();
@@ -837,6 +953,8 @@ function wire() {
     else if (d.flag) applyFlag(d.flag);
     else if (d.zoomrange) zoomRange();
     else if (d.open) openCampaign(d.open);
+    else if (d.openat) { const [cid, lat, lon] = d.openat.split('|'); openCampaign(cid, { lat: +lat, lon: +lon }); }
+    else if (d.lv) { S.lv = d.lv; const s = siteById(siteKey); if (s) renderSiteChart(s, siteVisits(s.id)); }
     else if (d.dl) download(d.dl);
     else if (d.cite) cite(d.cite);
   });
@@ -849,7 +967,7 @@ async function boot() {
     document.body.classList.toggle('has-demo', S.be.mode === 'demo');
     S.cat = Object.fromEntries((await S.be.catalogue()).map(v => [v.name, v]));
     S.zones = await S.be.zones();
-    S.map = createMap($('#map'), CONFIG, select);
+    S.map = createMap($('#map'), CONFIG, select, () => renderMap(false));
     renderStatic();
     wire();
     await reload();
