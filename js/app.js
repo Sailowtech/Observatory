@@ -1,6 +1,7 @@
-// Sailowtech Observatory : pages Carte, Stations, Campagnes, Contribuer, Validation, Données, et une fiche par jeu de données.
+// Sailowtech Observatory : pages Carte, Stations, Campagnes, Contribuer, Données, et une fiche par jeu de données.
+// Le site ne fait que lire les données publiées : les ajouts passent par GitHub (formulaire, demande d'ajout, validation).
 (function () {
-  const { CONFIG, createBackend, readTable, runChecks, createMap, point, line, profileChart, seriesChart, stationChart, resizeCharts } = Obs;
+  const { CONFIG, createBackend, issueUrl, repoUrl, readTable, runChecks, createMap, point, line, profileChart, seriesChart, stationChart, resizeCharts } = Obs;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TZ = 'Europe/Zurich';
@@ -12,13 +13,11 @@ const n2 = v => (+(+v).toFixed(2)).toLocaleString('fr-CH');
 const key = (lat, lon) => (+lat).toFixed(5) + ',' + (+lon).toFixed(5);
 const KIND = { profile: 'Profils verticaux', track: 'Trajet', fixed: 'Station fixe' };
 const STATUS = { validated: 'Validé', pending: 'En attente', rejected: 'Rejeté' };
-const ROLE = { contributor: 'contributeur', validator: 'validateur', admin: 'administrateur' };
 const ICON = { ok: '✓', info: 'i', warn: '!', err: '✕' };
 const badge = s => `<span class="badge b-${s}">${STATUS[s]}</span>`;
 
-const S = { be: null, view: 'carte', fmap: null, issues: [], cat: {}, camps: [], stations: [], perm: [], latest: [], period: '7j', sv: null, newKey: null, user: null, profile: null, sel: null, pv: null, cache: new Map(), text: '', file: null, table: null, checks: [], map: null, fitted: false };
-const isVal = () => ['validator', 'admin'].includes(S.profile?.role);
-const isAdmin = () => S.profile?.role === 'admin';
+const S = { be: null, view: 'carte', fmap: null, zones: [], cat: {}, camps: [], stations: [], perm: [], latest: [], period: '7j', sv: null, sel: null, pv: null, cache: new Map(), text: '', file: null, table: null, checks: [], map: null, fitted: false };
+const dataBase = () => S.be.base || 'https://sailowtech.github.io/Observatory-data/';
 // Le panneau de mesures s'affiche sur la carte, ou dans l'onglet Graphique d'une fiche
 const panelEl = () => S.view === 'fiche' ? $('#fpanel') : $('#panel');
 const curMap = () => S.view === 'fiche' ? S.fmap : S.map;
@@ -29,7 +28,8 @@ const nOf = cid => stOf(cid).reduce((a, s) => a + +s.n, 0);
 const permSt = sid => S.perm.find(s => s.id === sid);
 const latestOf = sid => S.latest.filter(m => m.station_id === sid);
 const lastTime = sid => latestOf(sid).reduce((a, m) => !a || m.time > a ? m.time : a, null);
-const isLive = st => { const t = lastTime(st.id); return !!t && Date.now() - Date.parse(t) < Math.max(3 * st.interval_s, 1800) * 1000; };
+// Active : une mesure dans les 2 dernières heures (les stations envoient leurs mesures toutes les heures)
+const isLive = st => { const t = lastTime(st.id); return !!t && Date.now() - Date.parse(t) < Math.max(3 * st.interval_s, 7200) * 1000; };
 const posOf = st => {                       // station mobile : dernière position connue
   if (st.lat != null) return [st.lat, st.lon];
   const m = latestOf(st.id).filter(m => m.lat != null).sort((a, b) => a.time < b.time ? 1 : -1)[0];
@@ -56,19 +56,10 @@ const fail = (e, where) => { console.error(e); toast(`${where} : ${e.message || 
 
 // ---------------------------------------------------------------- en-tête
 function renderHeader() {
-  const val = pub(), n = val.reduce((a, c) => a + nOf(c.id), 0);
-  const pend = S.camps.filter(c => c.status === 'pending').length + S.issues.filter(i => i.status === 'open').length;
+  const val = pub(), n = val.reduce((a, c) => a + nOf(c.id), 0), live = S.perm.filter(isLive).length;
   $('#kpis').innerHTML = `<div class="kpi"><b>${val.length}</b><span>campagnes validées</span></div>
     <div class="kpi"><b>${n0(n)}</b><span>mesures ouvertes</span></div>
-    <div class="kpi"><b>${S.perm.filter(isLive).length}</b><span>station${S.perm.filter(isLive).length > 1 ? 's' : ''} en direct</span></div>
-    ${isVal() ? `<div class="kpi${pend ? ' hot' : ''}"><b>${pend}</b><span>à relire</span></div>` : ''}`;
-  $('#nav-val').hidden = !isVal();
-  $('#nav-mem').hidden = !isAdmin();
-  $('#npend').textContent = pend; $('#npend').hidden = !pend || !isVal();
-  const a = $('#auth');
-  if (S.be.mode === 'demo') a.innerHTML = `<span>Démo (${ROLE[S.profile.role]})</span>`;
-  else if (S.user) a.innerHTML = `<span>${esc(S.profile?.display_name || S.user.email)} (${ROLE[S.profile?.role] || 'contributeur'})</span><button id="logout">Se déconnecter</button>`;
-  else a.innerHTML = `<a href="#contribuer">Se connecter</a>`;
+    <div class="kpi"><b>${live}</b><span>station${live > 1 ? 's' : ''} active${live > 1 ? 's' : ''}</span></div>`;
 }
 
 // ---------------------------------------------------------------- carte
@@ -139,7 +130,7 @@ async function renderPanel() {
   if (!c) {
     const latest = pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || '')).slice(0, 6);
     const sts = S.perm.filter(s => posOf(s));
-    p.innerHTML = `${sts.length ? `<h2>Stations</h2><ul class="latest">${sts.map(s => `<li><button data-station="${esc(s.id)}"><b>${esc(s.name)} ${isLive(s) ? '<span class="badge b-live">En direct</span>' : ''}</b><span class="note">${tilesLine(s.id)}</span></button></li>`).join('')}</ul>` : ''}
+    p.innerHTML = `${sts.length ? `<h2>Stations</h2><ul class="latest">${sts.map(s => `<li><button data-station="${esc(s.id)}"><b>${esc(s.name)} ${isLive(s) ? '<span class="badge b-live">Active</span>' : ''}</b><span class="note">${tilesLine(s.id)}</span></button></li>`).join('')}</ul>` : ''}
       <h2${sts.length ? ' class="gap"' : ''}>Dernières campagnes</h2>
       <ul class="latest">${latest.map(c => `<li><button data-open="${esc(c.id)}"><b>${esc(c.name)}</b><span class="note">${KIND[c.kind]}, ${startOf(c.id) ? fDate(startOf(c.id)) : ''}, ${esc(c.organization)}</span></button></li>`).join('') || '<li>Aucune campagne validée pour l’instant.</li>'}</ul>`;
     return;
@@ -255,12 +246,12 @@ async function renderStationPanel(tok) {
 
   const tiles = latestOf(st.id).filter(m => S.cat[m.variable]).sort((a, b) => vars.indexOf(a.variable) - vars.indexOf(b.variable));
   p.innerHTML = `<h2>${esc(st.name)}</h2>
-    <p>${st.kind === 'mobile' ? 'Station mobile' : 'Station en continu'} ${live ? '<span class="badge b-live">En direct</span>' : `<span class="badge b-rejected">${last ? 'Silencieuse' : 'Pas encore de mesures'}</span>`}
+    <p>${st.kind === 'mobile' ? 'Station mobile' : 'Station en continu'} ${live ? '<span class="badge b-live">Active</span>' : `<span class="badge b-rejected">${last ? 'Silencieuse' : 'Pas encore de mesures'}</span>`}
     ${last ? `<span class="note">dernière mesure ${fAgo(last)}</span>` : ''}</p>
     ${tiles.length ? `<div class="tiles" role="group" aria-label="Variable">${tiles.map(m => `<button data-sv="${esc(m.variable)}" aria-pressed="${m.variable === S.sv}"><span>${esc(S.cat[m.variable].label)}</span><b>${n1(m.value)} <small>${esc(S.cat[m.variable].unit)}</small></b>${m.quality_flag === 3 ? '<em>douteuse</em>' : ''}</button>`).join('')}</div>` : ''}
     ${vars.length ? `${tiles.length ? '' : `<div class="seg" role="group" aria-label="Variable">${vars.map(v => `<button data-sv="${esc(v)}" aria-pressed="${v === S.sv}">${esc(S.cat[v].label)}</button>`).join('')}</div>`}
     <div class="seg" role="group" aria-label="Période">${Object.entries(PERIODS).map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`).join('')}</div>
-    <div id="pchart" class="chart"></div><p class="insight" id="insight"></p>` : '<p class="note">Aucun instrument installé : ajoutez-en un depuis la page Stations.</p>'}
+    <div id="pchart" class="chart"></div><p class="insight" id="insight"></p>` : '<p class="note">Aucun instrument déclaré dans la fiche de la station.</p>'}
     <div class="meta">
       ${pos ? `<div><span>Position${st.kind === 'mobile' ? ' (dernière)' : ''}</span><b>${(+pos[0]).toFixed(3)} N, ${(+pos[1]).toFixed(3)} E</b></div>` : ''}
       ${st.elevation_m != null ? `<div><span>Altitude</span><b>${n0(st.elevation_m)} m</b></div>` : ''}
@@ -271,7 +262,7 @@ async function renderStationPanel(tok) {
     ${st.description ? `<p class="note">${esc(st.description)}</p>` : ''}
     <div class="row" style="margin-top:12px">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'station', slug: st.slug })}">Fiche complète</a>`}${vars.length ? `<button data-sdl="${esc(st.id)}">CSV de la période</button>` : ''}<button data-scite="${esc(st.id)}">Citer</button><button data-report="station:${esc(st.id)}">Signaler un problème</button></div>
     <p class="note">Licence ${esc(st.license)}.</p>
-    ${isVal() && vars.length ? flagFormHTML(st) : ''}`;
+    ${vars.length ? flagFormHTML(st) : ''}`;
   if (!vars.length) return;
 
   // Série : on coupe la ligne aux trous (plus de 3 intervalles sans mesure)
@@ -309,8 +300,8 @@ function depsHTML(st, admin) {
 
 const localInput = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 function flagFormHTML(st) {
-  return `<details id="flagform" class="flagform"><summary>Marquer une période (validateurs)</summary>
-    <p class="note">Par exemple « capteur sous la neige » : les mesures marquées mauvaises disparaissent des courbes et des moyennes, mais restent dans les téléchargements avec leur drapeau.</p>
+  return `<details id="flagform" class="flagform"><summary>Écarter une période (validateurs)</summary>
+    <p class="note">Par exemple « capteur sous la neige ». La période s’ajoute au fichier <code>flags.csv</code> de la station, par une modification sur GitHub relue comme les autres. Les mesures marquées mauvaises disparaissent des courbes et des moyennes, mais restent dans les téléchargements avec leur drapeau.</p>
     <div class="fields">
       <label>Variable<select id="fl-var"><option value="">Toutes</option>${varsOf(st).map(v => `<option value="${esc(v)}"${v === S.sv ? ' selected' : ''}>${esc(S.cat[v].label)}</option>`).join('')}</select></label>
       <label>Nouvel état<select id="fl-flag"><option value="4">Mauvaises (écarter)</option><option value="3">Douteuses</option><option value="1">Bonnes (rétablir)</option></select></label>
@@ -318,20 +309,27 @@ function flagFormHTML(st) {
       <label>Au<input type="datetime-local" id="fl-t1" value="${localInput(Date.now())}"></label>
       <label class="full">Raison<input type="text" id="fl-why" placeholder="Capteur couvert de neige"></label>
     </div>
-    <div class="row" style="margin-top:10px"><button data-zoomrange="1">Prendre la zone affichée du graphique</button><button class="pri" data-flag="${esc(st.id)}">Appliquer</button></div>
+    <div class="row" style="margin-top:10px"><button data-zoomrange="1">Prendre la zone affichée du graphique</button><button class="pri" data-flag="${esc(st.id)}">Préparer sur GitHub</button></div>
+    <div id="flagnote"></div>
   </details>`;
 }
+// Prépare la ligne de flags.csv et ouvre le fichier sur GitHub (modification ou création)
 async function applyFlag(sid) {
-  const t0 = $('#fl-t0').value, t1 = $('#fl-t1').value;
+  const st = permSt(sid), t0 = $('#fl-t0').value, t1 = $('#fl-t1').value;
   if (!t0 || !t1 || t1 <= t0) return toast('Choisissez une période valide');
-  const flag = +$('#fl-flag').value, v = $('#fl-var').value;
-  if (flag === 4 && !confirm(`Marquer comme mauvaises les mesures${v ? ' de ' + S.cat[v].label.toLowerCase() : ''} du ${fDT(new Date(t0))} au ${fDT(new Date(t1))} ?`)) return;
-  try {
-    const n = await S.be.flagPeriod(sid, v, new Date(t0).toISOString(), new Date(t1).toISOString(), flag, $('#fl-why').value.trim());
-    S.latest = await S.be.latest();
-    toast(`${n0(n)} mesure${n > 1 ? 's' : ''} marquée${n > 1 ? 's' : ''} ${flagN(flag, n)}`);
-    renderMap(false); renderPanel();
-  } catch (e) { fail(e, 'Marquage impossible'); }
+  const z = v => new Date(v).toISOString().replace('.000Z', 'Z');
+  const line = [z(t0), z(t1), $('#fl-var').value, $('#fl-flag').value, $('#fl-why').value.trim().replace(/[",\r\n]+/g, ' ')].join(',');
+  const dir = `stations/${encodeURIComponent(st.slug)}`;
+  let url, how;
+  if (st.has_flags) {
+    url = `${repoUrl()}/edit/main/${dir}/flags.csv`;
+    try { await navigator.clipboard.writeText(line); how = 'La ligne est copiée : collez-la à la fin du fichier'; } catch { how = 'Copiez cette ligne à la fin du fichier'; }
+  } else {
+    url = `${repoUrl()}/new/main/${dir}?filename=flags.csv&value=${encodeURIComponent('t0,t1,variable,flag,reason\n' + line + '\n')}`;
+    how = 'Le fichier est déjà rempli';
+  }
+  window.open(url, '_blank', 'noopener');
+  $('#flagnote').innerHTML = `<p class="note">${how}, puis « Commit changes » et « Propose changes ». Un autre validateur accepte, et la période est écartée à la publication suivante.</p><pre>${esc(line)}</pre>`;
 }
 function zoomRange() {
   const r = $('#pchart')?.layout?.xaxis?.range;
@@ -366,112 +364,22 @@ async function citeStation(sid) {
 }
 
 // ---------------------------------------------------------------- page Stations
-let pageTok = 0;
-async function renderStationsPage() {
-  const tok = ++pageTok, admin = isVal();
-  $('#st-admin').hidden = !admin;
-  const keys = admin ? Object.fromEntries(await Promise.all(S.perm.map(async s => [s.id, await S.be.stationKeys(s.id).catch(() => [])]))) : {};
-  if (tok !== pageTok) return;
-  const open = [...document.querySelectorAll('#st-list details[open]')].map(d => d.id);
+function renderStationsPage() {
   $('#st-list').innerHTML = S.perm.map(st => `<article class="subcard">
-    <div class="sh"><h3>${esc(st.name)}</h3>${isLive(st) ? '<span class="badge b-live">En direct</span>' : `<span class="badge b-rejected">${lastTime(st.id) ? `Silencieuse depuis ${fAgo(lastTime(st.id)).replace('il y a ', '')}` : 'Pas encore de mesures'}</span>`}</div>
+    <div class="sh"><h3>${esc(st.name)}</h3>${isLive(st) ? '<span class="badge b-live">Active</span>' : `<span class="badge b-rejected">${lastTime(st.id) ? `Silencieuse depuis ${fAgo(lastTime(st.id)).replace('il y a ', '')}` : 'Pas encore de mesures'}</span>`}</div>
     <p class="note">${st.kind === 'mobile' ? 'Station mobile' : 'Station fixe'}, ${esc(st.organization)}</p><p class="note">${tilesLine(st.id)}</p>
     ${st.description ? `<p>${esc(st.description)}</p>` : ''}
     <div class="cols">
-      <div><h3 class="h4">Instruments</h3>${depsHTML(st, admin)}${admin ? depFormHTML(st) : ''}</div>
-      <div>${admin ? keysHTML(st, keys[st.id] || []) : `<h3 class="h4">Données</h3><p class="note">Les mesures arrivent automatiquement. Chacune reçoit un drapeau qualité dès son arrivée (hors plage, saut brutal, valeur bloquée), et un validateur peut écarter une période.</p>`}
-        <div class="row" style="margin-top:10px"><a class="btn" href="${ficheHash({ kind: 'station', slug: st.slug })}">Fiche</a>${posOf(st) && varsOf(st).length ? `<button data-station="${esc(st.id)}">Sur la carte</button>` : ''}<button data-scite="${esc(st.id)}">Citer</button></div></div>
+      <div><h3 class="h4">Instruments</h3>${depsHTML(st, false)}</div>
+      <div><h3 class="h4">Données</h3><p class="note">Mesures envoyées toutes les heures environ. Chacune reçoit un drapeau qualité (hors plage, saut brutal, valeur bloquée), et un validateur peut écarter une période.</p>
+        <div class="row" style="margin-top:10px"><a class="btn" href="${ficheHash({ kind: 'station', slug: st.slug })}">Fiche</a>${posOf(st) && varsOf(st).length ? `<button data-station="${esc(st.id)}">Sur la carte</button>` : ''}<button data-scite="${esc(st.id)}">Citer</button><a class="btn" href="${repoUrl()}/tree/main/stations/${encodeURIComponent(st.slug)}">Sur GitHub</a></div></div>
     </div>
   </article>`).join('') || '<p class="note">Aucune station pour l’instant.</p>';
-  open.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
-  if (S.newKey) {
-    const box = document.getElementById('key-' + S.newKey.sid);
-    if (box) box.innerHTML = `<div class="newkey"><b>Nouvelle clé, affichée une seule fois :</b><pre>${esc(S.newKey.key)}</pre><p class="note">Mettez-la dans le fichier <code>station.env</code> de l’appareil. Elle permet seulement d’ajouter des mesures à cette station. Si elle est perdue ou a fuité : révoquez-la et créez-en une autre.</p><button data-copykey="1">Copier la clé</button></div>`;
-  }
-  renderIngestDoc();
 }
-function depFormHTML(st) {
-  const id = st.id;
-  return `<details class="flagform" id="dep-${esc(id)}"><summary>Installer un instrument</summary>
-    <p class="note">Nouveau capteur ou nouvel étalonnage : retirez l’ancien instrument puis installez le nouveau. Chaque mesure reste liée à l’étalonnage du moment.</p>
-    <div class="fields">
-      <label>Instrument *<input type="text" id="d-instr-${esc(id)}" placeholder="Open CO2 #2"></label>
-      <label>Numéro de série<input type="text" id="d-serial-${esc(id)}"></label>
-      <label>Étalonnage *<input type="date" id="d-calib-${esc(id)}"></label>
-      <label>Hauteur du capteur (m)<input type="text" id="d-height-${esc(id)}" inputmode="decimal" placeholder="2"></label>
-      <label>En service depuis<input type="datetime-local" id="d-start-${esc(id)}" value="${localInput(Date.now())}"></label>
-      <label>Notes<input type="text" id="d-notes-${esc(id)}"></label>
-      <fieldset class="full vpick"><legend>Variables mesurées *</legend>${Object.values(S.cat).map(v => `<label class="ck"><input type="checkbox" value="${esc(v.name)}" name="d-vars-${esc(id)}">${esc(v.label)}</label>`).join('')}</fieldset>
-    </div>
-    <div class="row" style="margin-top:10px"><button class="pri" data-adddep="${esc(id)}">Installer</button></div></details>`;
-}
-function keysHTML(st, keys) {
-  return `<h3 class="h4">Clés d’envoi</h3>
-    ${keys.length ? `<ul class="deps">${keys.map(k => `<li class="${k.revoked ? '' : 'on'}"><b>${esc(k.label || 'Clé sans nom')}</b>
-      <span class="note">${k.revoked ? 'révoquée' : k.last_used_at ? `dernier envoi ${fAgo(k.last_used_at)}` : 'jamais utilisée'}, créée le ${fDate(k.created_at)}</span>
-      ${k.revoked ? '' : `<button data-revoke="${esc(k.id)}">Révoquer</button>`}</li>`).join('')}</ul>` : '<p class="note">Aucune clé : l’appareil ne peut pas encore envoyer.</p>'}
-    <div class="row"><input type="text" id="k-label-${esc(st.id)}" placeholder="Nom de l’appareil (Raspberry Pi du toit)" style="flex:1 1 200px;width:auto"><button data-newkey="${esc(st.id)}">Créer une clé</button></div>
-    <div id="key-${esc(st.id)}"></div>`;
-}
-async function addDeployment(sid) {
-  const g = k => document.getElementById(`d-${k}-${sid}`).value.trim();
-  const vars = [...document.querySelectorAll(`[name="d-vars-${sid}"]:checked`)].map(e => e.value);
-  if (!g('instr') || !g('calib') || !vars.length) return toast('Indiquez l’instrument, la date d’étalonnage et au moins une variable');
-  const h = g('height').replace(',', '.');
-  try {
-    await S.be.createDeployment({ station_id: sid, instrument: g('instr'), serial_number: g('serial') || null, calibration_date: g('calib'), variables: vars,
-      height_m: h === '' ? null : +h, notes: g('notes') || null, started_at: new Date(g('start') || Date.now()).toISOString(), ended_at: null });
-    await reloadStations(); toast('Instrument installé');
-  } catch (e) { fail(e, 'Installation impossible'); }
-}
-async function addStation() {
-  const g = k => $('#ns-' + k).value.trim(), num = k => g(k) === '' ? null : +g(k).replace(',', '.');
-  const slug = g('name').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-  const kind = $('#ns-kind').value;
-  if (!g('name') || !g('org') || slug.length < 3) return toast('Indiquez au moins le nom et l’organisation');
-  if (kind === 'fixed' && [num('lat'), num('lon')].some(v => v == null || isNaN(v))) return toast('Une station fixe a besoin de sa position');
-  try {
-    await S.be.createStation({ slug, name: g('name'), kind, lat: kind === 'fixed' ? num('lat') : null, lon: kind === 'fixed' ? num('lon') : null, elevation_m: num('elev'),
-      organization: g('org'), description: g('desc') || null, license: $('#ns-lic').value, interval_s: Math.max(1, Math.round((num('every') || 10) * 60)), public: true });
-    ['name', 'lat', 'lon', 'elev', 'desc', 'every'].forEach(k => { $('#ns-' + k).value = ''; });
-    $('#ns-form').open = false;
-    await reloadStations(); toast('Station créée : installez maintenant ses instruments');
-  } catch (e) { fail(e, 'Création impossible'); }
-}
-function renderIngestDoc() {
-  $('#ingest-doc').textContent = `POST ${S.be.apiBase}/rest/v1/rpc/ingest
-apikey: <clé anon publique du site>
-Content-Type: application/json
-
-{ "station_key": "<clé de la station>",
-  "readings": [
-    { "time": "2026-12-16T10:00:00Z", "variable": "air_temperature", "value": 4.2 },
-    { "time": "2026-12-16T10:00:00Z", "variable": "humidity", "value": 81 }
-  ] }`;
-  const t = new Date(Math.floor(Date.now() / 6e4) * 6e4).toISOString().replace('.000', '');
-  if (!$('#try-json').value) $('#try-json').value = JSON.stringify([
-    { time: t, variable: 'air_temperature', value: 4.6 }, { time: t, variable: 'humidity', value: 104 }, { time: t, variable: 'salinity', value: 0.2 }], null, 1);
-  if (!$('#try-key').value && S.be.mode === 'demo') $('#try-key').value = 'slt_demo';
-}
-async function tryIngest() {
-  let readings;
-  try { readings = JSON.parse($('#try-json').value); } catch { return toast('Le contenu n’est pas du JSON valide'); }
-  try {
-    const r = await S.be.ingest($('#try-key').value.trim(), readings);
-    $('#try-out').innerHTML = `<li class="c-ok"><b>✓</b><span>${r.recues} reçue(s), ${r.enregistrees} enregistrée(s)${r.doublons ? `, ${r.doublons} déjà présente(s)` : ''}.</span></li>`
-      + (r.refusees || []).map(x => `<li class="c-err"><b>✕</b><span>${esc(x.mesure?.variable || '?')} : ${esc(x.raison)}</span></li>`).join('');
-    await reloadStations();
-  } catch (e) { $('#try-out').innerHTML = `<li class="c-err"><b>✕</b><span>${esc(e.message)}</span></li>`; }
-}
-async function reloadStations() {
-  [S.perm, S.latest] = await Promise.all([S.be.permStations(), S.be.latest()]);
-  renderHeader(); renderMap(false); renderStationsPage();
-  if (S.sel?.kind === 'station' || !S.sel) renderPanel();
-}
-// "En direct" : dernières valeurs toutes les 30 s
+// Nouvelles données : index relu toutes les 4 minutes (en démo, une mesure arrive toutes les 20 s)
 async function tick() {
   if (document.hidden) return;
-  try { S.latest = await S.be.latest(); } catch { return; }
+  try { if (await S.be.refresh()) return reload(); S.latest = await S.be.latest(); } catch { return; }
   renderHeader();
   if (S.view === 'carte') renderMap(false);
   else if (S.view !== 'fiche') return;                 // ni carte ni fiche à l'écran : rien à redessiner
@@ -509,7 +417,7 @@ async function renderFiche() {
     ficheKey = k;
     const c = f.c, st = f.st;
     const sub = c ? `${KIND[c.kind]}, ${esc(c.organization)} ${badge(c.status)}`
-      : `${st.kind === 'mobile' ? 'Station mobile' : 'Station en continu'}, ${esc(st.organization)} ${isLive(st) ? '<span class="badge b-live">En direct</span>' : '<span class="badge b-rejected">Silencieuse</span>'}`;
+      : `${st.kind === 'mobile' ? 'Station mobile' : 'Station en continu'}, ${esc(st.organization)} ${isLive(st) ? '<span class="badge b-live">Active</span>' : '<span class="badge b-rejected">Silencieuse</span>'}`;
     root.innerHTML = `<p class="crumb"><a href="#carte">Carte</a> / ${c ? '<a href="#campagnes">Campagnes</a>' : '<a href="#stations">Stations</a>'}</p>
       <div class="row between fhead"><div><h2>${esc(t.name)}</h2><p>${sub}</p></div>
         <div class="row"><button data-copylink="1">Copier le lien</button><button data-report="${t.kind}:${esc(t.id)}">Signaler un problème</button></div></div>
@@ -571,30 +479,32 @@ async function tabData(f) {
 }
 
 function tabDownload(f) {
-  const base = S.be.apiBase;
-  if (f.c) return `<div class="cols2"><div>
+  const b = dataBase();
+  if (f.c) {
+    const url = `${b}campaigns/${f.c.id}/data.csv`;
+    return `<div class="cols2"><div>
       <h3 class="h4">Fichier CSV</h3><p>Toutes les mesures de la campagne, au format standard du site, avec leur drapeau qualité.</p>
-      <div class="row"><button class="pri" data-dl="${esc(f.c.id)}">Télécharger le CSV</button></div>
+      <div class="row"><button class="pri" data-dl="${esc(f.c.id)}">Télécharger le CSV</button>${f.c.raw_file && S.be.fileUrl('') ? `<a class="btn" href="${esc(S.be.fileUrl(`campaigns/${f.c.id}/${f.c.raw_file}`))}">Fichier d’origine</a>` : ''}</div>
       <p class="note">Licence ${esc(f.c.license)} : ${f.c.license === 'CC0 1.0' ? 'aucune condition.' : 'réutilisation libre en citant la source (onglet Informations).'}</p></div>
     <div><h3 class="h4">Par programme</h3>
-      <pre>GET ${esc(base)}/rest/v1/measurements?campaign_id=eq.${esc(f.c.id)}&select=time,lat,lon,depth_m,variable,value,quality_flag&order=time
-apikey: &lt;clé anon publique du site&gt;</pre>
-      <pre>import pandas as pd, requests
-URL = "${esc(base)}/rest/v1/measurements"
-q = {"campaign_id": "eq.${esc(f.c.id)}", "select": "time,lat,lon,depth_m,variable,value,quality_flag", "order": "time"}
-df = pd.DataFrame(requests.get(URL, params=q, headers={"apikey": "CLE_ANON"}).json())</pre></div></div>`;
+      <pre>${esc(url)}</pre>
+      <pre>import pandas as pd
+df = pd.read_csv("${esc(url)}")
+df = df[df.quality_flag == 1]</pre></div></div>`;
+  }
+  const months = f.st.months?.length ? f.st.months.slice(-2) : [new Date().toISOString().slice(0, 7)];
   return `<div class="cols2"><div>
       <h3 class="h4">Fichier CSV</h3><p>Mesures brutes de toutes les variables, avec drapeau qualité, instrument et date d’étalonnage.</p>
       <div class="seg" role="group" aria-label="Période">${Object.entries(PERIODS).map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><button class="pri" data-sdl="${esc(f.st.id)}">Télécharger le CSV</button></div>
       <p class="note">Licence ${esc(f.st.license)}.</p></div>
     <div><h3 class="h4">Par programme</h3>
-      <pre>POST ${esc(base)}/rest/v1/rpc/station_series
-apikey: &lt;clé anon publique du site&gt;
-{ "sid": "${esc(f.st.id)}", "vname": "${esc(varsOf(f.st)[0] || 'air_temperature')}",
-  "t0": "2026-12-01T00:00:00Z", "t1": "2026-12-16T00:00:00Z",
-  "bucket_s": 0 }</pre>
-      <p class="note"><code>bucket_s</code> : 0 pour les mesures brutes, 3600 pour des moyennes horaires, 86400 pour des moyennes journalières.</p></div></div>`;
+      <p class="note">Un fichier par mois : <code>time_utc, variable, value, quality_flag, qc_reason, lat, lon</code>.</p>
+      <pre>${esc(`${b}stations/${f.st.slug}/${months.at(-1)}.csv`)}</pre>
+      <pre>import pandas as pd
+mois = [${months.map(m => `"${m}"`).join(', ')}]
+df = pd.concat(pd.read_csv(f"${esc(b)}stations/${esc(f.st.slug)}/{m}.csv") for m in mois)
+df = df[df.quality_flag == 1]</pre></div></div>`;
 }
 
 // Reproduire : d'où viennent les chiffres, et avec quel code
@@ -605,24 +515,24 @@ function tabReproduce(f) {
     return `<ol class="steps">
       <li><b>Mesure</b><span>${esc(c.instrument)}${c.serial_number ? `, n° ${esc(c.serial_number)}` : ''}, étalonné ${c.calibration_date ? 'le ' + fDate(c.calibration_date + 'T12:00:00Z') : '(date non indiquée)'}.
         ${repo ? `Code de l’instrument (firmware, interface) : <a href="${esc(repo[1])}">${esc(repo[1].replace('https://', ''))}</a>.` : ''}</span></li>
-      <li><b>Fichier déposé</b><span>${c.raw_file ? `Le fichier d’origine est conservé tel quel. ${S.be.mode === 'demo' ? '(Pas de fichier en mode démo.)' : `<button data-rawpub="${esc(c.raw_file)}">Télécharger le fichier d’origine</button>`}` : 'Contenu collé dans le formulaire, sans fichier.'}
-        ${c.submitted_at ? `Déposé le ${fDate(c.submitted_at)}.` : ''}</span></li>
+      <li><b>Fichier déposé</b><span>${c.raw_file ? (S.be.fileUrl('') ? `Le fichier d’origine est conservé tel quel : <a href="${esc(S.be.fileUrl(`campaigns/${c.id}/${c.raw_file}`))}">télécharger</a>.` : 'Le fichier d’origine est conservé tel quel (pas de fichier en mode démo).') : ''}
+        ${c.submitted_at ? `Déposé le ${fDate(c.submitted_at)}${c.submitted_by ? ` par @${esc(c.submitted_by)}` : ''}${c.issue ? `, <a href="${repoUrl()}/issues/${+c.issue}">voir la discussion</a>` : ''}.` : ''}</span></li>
       <li><b>Conversion et vérifications automatiques</b><span>Le fichier est converti au format standard (une ligne par mesure) par
-        ${code ? `<a href="${esc(code)}/blob/main/js/csv.js">js/csv.js</a>` : '<code>js/csv.js</code>'}, puis vérifié. Résultat au moment du dépôt :</span>
+        ${code ? `<a href="${esc(code)}/blob/main/js/csv.js">js/csv.js</a>` : '<code>js/csv.js</code>'}, puis vérifié : d’abord sur le site, puis par le robot du dépôt de données, avec le même code. Résultat :</span>
         <ul class="checks">${checksHTML(c.checks || []) || '<li class="c-info"><b>i</b><span>Aucune vérification enregistrée.</span></li>'}</ul></li>
-      <li><b>Relecture</b><span>${c.status === 'validated' ? `Validée${c.reviewed_at ? ' le ' + fDate(c.reviewed_at) : ''} par un validateur de l’équipe.` : c.status === 'pending' ? 'En attente de relecture.' : 'Rejetée.'}
-        ${c.review_comment ? `Commentaire : « ${esc(c.review_comment)} »` : ''}</span></li>
+      <li><b>Relecture</b><span>Validée${c.published_at ? ' le ' + fDate(c.published_at) : ''} par un validateur de l’équipe (demande d’ajout acceptée sur GitHub).
+        <a href="${repoUrl()}/commits/main/campaigns/${encodeURIComponent(c.id)}">Historique des modifications</a>.</span></li>
     </ol>`;
   }
   const st = f.st, vars = varsOf(st);
   return `<ol class="steps">
     <li><b>Instruments et étalonnages</b><span>Chaque mesure est liée à l’instrument installé à son heure.</span>${depsHTML(st, false)}</li>
-    <li><b>Envoi</b><span>L’appareil de la station envoie ses mesures avec ${code ? `<a href="${esc(code)}/blob/main/tools/station_upload.py">tools/station_upload.py</a>` : '<code>tools/station_upload.py</code>'}, toutes les ${st.interval_s >= 60 ? n0(st.interval_s / 60) + ' min' : st.interval_s + ' s'} environ.</span></li>
-    <li><b>Contrôle qualité à l’arrivée</b><span>Règles appliquées par la base (fonction <code>qc_check</code> de ${code ? `<a href="${esc(code)}/blob/main/supabase/schema.sql">supabase/schema.sql</a>` : '<code>supabase/schema.sql</code>'}) :</span>
+    <li><b>Envoi</b><span>L’appareil de la station mesure toutes les ${st.interval_s >= 60 ? n0(st.interval_s / 60) + ' min' : st.interval_s + ' s'} et envoie ses mesures brutes toutes les heures dans le <a href="${repoUrl()}/tree/main/stations/${encodeURIComponent(st.slug)}">dépôt de données</a>, avec ${code ? `<a href="${esc(code)}/blob/main/tools/station_upload.py">tools/station_upload.py</a>` : '<code>tools/station_upload.py</code>'}.</span></li>
+    <li><b>Contrôle qualité à la publication</b><span>Règles appliquées par <a href="${repoUrl()}/blob/main/tools/build.mjs">tools/build.mjs</a> du dépôt de données :</span>
       <div class="scroll"><table><thead><tr><th>Variable</th><th>Plage plausible (sinon : mauvais)</th><th>Saut maximal entre deux mesures (sinon : douteux)</th></tr></thead>
       <tbody>${vars.map(v => { const c = S.cat[v]; return `<tr><td>${esc(c.label)}</td><td>${c.min_value ?? '–'} à ${c.max_value ?? '–'} ${esc(c.unit)}</td><td>${c.max_step ?? '–'} ${esc(c.unit)}</td></tr>`; }).join('')}</tbody></table></div>
       <span class="note">Et : la même valeur 6 fois de suite est marquée douteuse (capteur bloqué), sauf un vent nul.</span></li>
-    <li><b>Relecture</b><span>Un validateur peut marquer une période entière comme mauvaise (capteur sous la neige, en panne…). Les moyennes horaires et journalières ne comptent que les mesures bonnes.</span></li>
+    <li><b>Relecture</b><span>Un validateur peut marquer une période entière comme mauvaise (capteur sous la neige, en panne…), dans <a href="${repoUrl()}/blob/main/stations/${encodeURIComponent(st.slug)}/flags.csv">flags.csv</a>. Les moyennes horaires et journalières ne comptent que les mesures bonnes.</span></li>
   </ol>`;
 }
 
@@ -665,58 +575,8 @@ const citeBlock = (text, url) => `<h3 class="h4">Citer ces données</h3><p class
   <div class="row"><button data-copytext="${esc(text)}">Copier la citation</button></div>
   <h3 class="h4">Adresse de cette fiche</h3><p><code class="url">${esc(url)}</code></p>`;
 
-// ---------------------------------------------------------------- signalements
-let reportTarget = null;
-function openReport(t) {
-  reportTarget = t;
-  const d = $('#report'), vars = t.kind === 'station' ? varsOf(permSt(t.id)) : [...new Set(stOf(t.id).flatMap(s => s.variables || []))];
-  $('#rp-target').textContent = t.name;
-  $('#rp-var').innerHTML = '<option value="">Toutes ou sans objet</option>' + vars.filter(v => S.cat[v]).map(v => `<option value="${esc(v)}">${esc(S.cat[v].label)}</option>`).join('');
-  $('#rp-msg').value = ''; $('#rp-t0').value = ''; $('#rp-t1').value = ''; $('#rp-cat').value = 'values';
-  $('#rp-contact').value = S.user?.email && S.be.mode !== 'demo' ? S.user.email : '';
-  $('#rp-out').textContent = '';
-  d.showModal();
-}
-async function sendReport(e) {
-  e.preventDefault();
-  const msg = $('#rp-msg').value.trim(), t0 = $('#rp-t0').value, t1 = $('#rp-t1').value;
-  if (msg.length < 10) { $('#rp-out').textContent = 'Décrivez le problème en une phrase au moins.'; return; }
-  if (t0 && t1 && t1 <= t0) { $('#rp-out').textContent = 'La fin de la période doit être après le début.'; return; }
-  try {
-    await S.be.report({ target_kind: reportTarget.kind, target_id: reportTarget.id, target_name: reportTarget.name, category: $('#rp-cat').value,
-      variable: $('#rp-var').value || null, t0: t0 ? new Date(t0).toISOString() : null, t1: t1 ? new Date(t1).toISOString() : null,
-      message: msg, contact: $('#rp-contact').value.trim() || null });
-    $('#report').close();
-    toast('Merci ! Un validateur va regarder.');
-    await reloadIssues();
-  } catch (err) { $('#rp-out').textContent = 'Envoi impossible : ' + (err.message || err); }
-}
-async function reloadIssues() {
-  try { S.issues = isVal() ? await S.be.issues() : []; } catch { S.issues = []; }
-  renderHeader(); renderValidation();
-}
-function issuesHTML() {
-  const open = S.issues.filter(i => i.status === 'open'), done = S.issues.filter(i => i.status !== 'open').slice(0, 5);
-  if (!S.issues.length) return '';
-  const link = i => {
-    const st = i.target_kind === 'station' ? permSt(i.target_id) : null, c = i.target_kind === 'campaign' ? camp(i.target_id) : null;
-    return st ? ficheHash({ kind: 'station', slug: st.slug }) : c ? ficheHash({ kind: 'campaign', id: c.id }) : null;
-  };
-  const card = i => `<article class="subcard issue">
-    <div class="sh"><h3>${esc(i.target_name)}</h3><span class="badge ${i.status === 'open' ? 'b-pending' : 'b-rejected'}">${i.status === 'open' ? 'À traiter' : i.status === 'resolved' ? 'Résolu' : 'Sans suite'}</span></div>
-    <p class="note">${CATS[i.category]}${i.variable ? ', ' + esc(S.cat[i.variable]?.label || i.variable) : ''}${i.t0 ? `, du ${fDT(i.t0)}${i.t1 ? ' au ' + fDT(i.t1) : ''}` : ''}. Signalé le ${fDate(i.created_at)}${i.contact ? `, contact : ${esc(i.contact)}` : ''}</p>
-    <p>${esc(i.message)}</p>
-    ${i.status === 'open' ? `<label class="lab" for="ir-${esc(i.id)}">Réponse ou action faite<input type="text" id="ir-${esc(i.id)}" placeholder="Période marquée mauvaise, merci !"></label>
-    <div class="row" style="margin-top:10px">${link(i) ? `<a class="btn" href="${link(i)}">Ouvrir la fiche</a>` : ''}<button class="pri" data-issue="${esc(i.id)}" data-decision="resolved">Résolu</button><button data-issue="${esc(i.id)}" data-decision="dismissed">Sans suite</button></div>`
-    : i.resolution ? `<p class="note">Réponse : ${esc(i.resolution)}</p>` : ''}
-  </article>`;
-  return `<h3 class="gap">Signalements</h3><p class="note">${open.length ? `${open.length} à traiter.` : 'Aucun signalement en attente.'} Pour une station, la période se marque depuis la fiche (onglet Graphique, « Marquer une période »).</p>
-    ${open.map(card).join('')}${done.length ? `<details class="flagform"><summary>Signalements traités récemment</summary>${done.map(card).join('')}</details>` : ''}`;
-}
-async function decideIssue(id, decision) {
-  try { await S.be.resolveIssue(id, decision, ($('#ir-' + id)?.value || '').trim()); await reloadIssues(); toast(decision === 'resolved' ? 'Signalement résolu' : 'Signalement classé sans suite'); }
-  catch (e) { fail(e, 'Décision non enregistrée'); }
-}
+// ---------------------------------------------------------------- signalements (formulaire GitHub)
+const reportUrl = t => issueUrl('signalement.yml', { title: `[Signalement] ${t.name}`, cible: t.name, lien: ficheUrl(t) });
 
 // ---------------------------------------------------------------- campagnes
 function renderCampaigns() {
@@ -756,16 +616,13 @@ const meta = () => ({
   instrument: $('#f-instr').value.trim(), serial_number: $('#f-serial').value.trim() || null,
   calibration_date: $('#f-calib').value || null, license: $('#f-lic').value, description: $('#f-desc').value.trim() || null
 });
-function renderContrib() {
-  const on = !!S.user;
-  $('#login').hidden = on; $('#contrib').hidden = !on;
-  if (on && !$('#f-org').value && S.profile?.organization) $('#f-org').value = S.profile.organization;
-  const mine = S.camps.filter(c => c.submitted_by === S.user?.id).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
-  $('#mine').innerHTML = mine.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Campagne</th><th>Déposée le</th><th>Mesures</th><th>Statut</th><th>Commentaire</th><th></th></tr></thead><tbody>
-    ${mine.map(c => `<tr><td>${esc(c.name)}</td><td>${fDate(c.submitted_at)}</td><td>${n0(nOf(c.id))}</td><td>${badge(c.status)}</td><td>${esc(c.review_comment || '')}</td>
-    <td>${c.status === 'pending' ? `<button data-del="${esc(c.id)}">Retirer</button>` : c.status === 'validated' ? `<button data-open="${esc(c.id)}">Carte</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-    : '<p class="note">Aucun dépôt pour l’instant.</p>';
-  recompute();
+function renderContrib() { recompute(); renderPending(); }
+async function renderPending() {
+  const el = $('#pending'), all = `<p class="note"><a href="${repoUrl()}/pulls">Toutes les demandes d’ajout sur GitHub</a></p>`;
+  try {
+    const P = await S.be.pending();
+    el.innerHTML = (P.length ? `<ul>${P.map(p => `<li><a href="${esc(p.url)}">${esc(p.title)}</a> <span class="note">proposée ${p.by ? `par @${esc(p.by)}, ` : ''}${fAgo(p.created_at)}</span></li>`).join('')}</ul>` : '<p class="note">Aucune contribution en attente.</p>') + all;
+  } catch { el.innerHTML = all; }
 }
 function recompute() {
   const m = meta();
@@ -776,7 +633,7 @@ function recompute() {
     return;
   }
   S.table = S.text.trim() ? readTable(S.text, { lat: $('#f-lat').value, lon: $('#f-lon').value, depth: $('#f-depth').value }) : null;
-  S.checks = runChecks(S.table, m, S.cat, CONFIG.ZONES);
+  S.checks = runChecks(S.table, m, S.cat, S.zones);
   $('#checks').innerHTML = checksHTML(S.checks);
   const R = S.table?.rows || [];
   $('#preview').innerHTML = R.length ? `<table><thead><tr><th>time_utc</th><th>lat</th><th>lon</th><th>depth_m</th><th>variable</th><th>value</th><th>unit</th></tr></thead><tbody>
@@ -790,121 +647,59 @@ const checksHTML = C => C.map(c => `<li class="c-${c.level}"><b aria-label="${c.
 function clearForm() {
   FIELDS.forEach(id => { if (!['f-kind', 'f-lic'].includes(id)) $('#' + id).value = ''; });
   $('#f-file').value = ''; S.text = ''; S.file = null; $('#filenote').textContent = '';
-  if (S.profile?.organization) $('#f-org').value = S.profile.organization;
+  $('#howto').hidden = true;
   recompute();
 }
+// Ouvre le formulaire GitHub déjà rempli. Le fichier y va directement s'il est petit ;
+// sinon on explique comment le joindre. Le robot du dépôt de données refait les vérifications.
 async function send() {
-  const m = { ...meta(), checks: S.checks };
-  const R = S.table.rows.map(r => ({ time: new Date(r.time).toISOString(), lat: r.lat, lon: r.lon, depth_m: r.depth, variable: r.variable, value: r.value, instrument_id: r.instrument_id || null, quality_flag: r.quality_flag }));
-  const file = S.file || new File([S.text], 'contenu_colle.csv', { type: 'text/csv' });
-  $('#send').disabled = true;
-  $('#sendnote').innerHTML = '<span class="progress"><div id="prog"></div></span>';
-  try {
-    await S.be.submit(m, R, file, p => { const b = $('#prog'); if (b) b.style.width = Math.round(p * 100) + '%'; });
-    clearForm();
-    await reload();
-    toast('Envoyé : en attente de validation');
-  } catch (e) { $('#send').disabled = false; $('#sendnote').textContent = ''; fail(e, 'Envoi impossible'); }
-}
-
-// ---------------------------------------------------------------- validation
-function renderValidation() {
-  if (!isVal()) {
-    $('#val-intro').textContent = 'Réservé aux validateurs. Un administrateur peut vous donner ce rôle.';
-    $('#subs').innerHTML = '';
-    $('#issues').innerHTML = '';
-    return;
+  const m = meta();
+  const f = { title: `[Contribution] ${m.name}`, nom: m.name, organisation: m.organization, type: { profile: 'profils', track: 'trajet', fixed: 'station fixe' }[m.kind],
+    instrument: m.instrument, serie: m.serial_number, etalonnage: m.calibration_date, licence: m.license, description: m.description,
+    lat: $('#f-lat').value.trim(), lon: $('#f-lon').value.trim(), profondeur: $('#f-depth').value.trim() };
+  let url = issueUrl('contribution.yml', f), how;
+  const full = issueUrl('contribution.yml', { ...f, donnees: '```csv\n' + S.text.trim() + '\n```' });
+  if (full.length <= 7500) { url = full; how = 'Le fichier est déjà dans le formulaire : vérifiez, puis cliquez sur <b>Create</b>.'; }
+  else if (S.file) how = `Glissez votre fichier <b>${esc(S.file.name)}</b> dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.`;
+  else {
+    try { await navigator.clipboard.writeText(S.text); how = 'Le contenu est copié : collez-le (Ctrl+V) dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.'; }
+    catch { how = 'Copiez votre contenu dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.'; }
   }
-  const pend = S.camps.filter(c => c.status === 'pending').sort((a, b) => a.submitted_at.localeCompare(b.submitted_at));
-  const done = S.camps.filter(c => c.status !== 'pending' && c.reviewed_at).sort((a, b) => b.reviewed_at.localeCompare(a.reviewed_at)).slice(0, 8);
-  $('#val-intro').textContent = pend.length ? `${pend.length} contribution${pend.length > 1 ? 's' : ''} en attente, la plus ancienne en premier. Une campagne validée devient publique aussitôt.` : 'Rien à relire pour l’instant.';
-  const card = c => `<article class="subcard">
-    <div class="sh"><h3>${esc(c.name)}</h3>${badge(c.status)}</div>
-    <p class="note">${esc(c.organization)}, déposée le ${fDate(c.submitted_at)}. ${KIND[c.kind]}, ${n0(nOf(c.id))} mesures, ${stOf(c.id).length} position(s).</p>
-    <div class="cols">
-      <div class="meta" style="align-content:start">
-        <div><span>Instrument</span><b>${esc(c.instrument)}</b></div><div><span>N° de série</span><b>${esc(c.serial_number || 'non indiqué')}</b></div>
-        <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div><div><span>Licence</span><b>${esc(c.license)}</b></div>
-        ${c.description ? `<div style="grid-column:1/-1"><span>Description</span><b>${esc(c.description)}</b></div>` : ''}
-      </div>
-      <ul class="checks">${checksHTML(c.checks || [])}</ul>
-    </div>
-    ${c.status === 'pending' ? `<div id="pv-${esc(c.id)}" class="chart small" hidden></div>
-    <div class="row"><button data-preview="${esc(c.id)}">Aperçu des données</button>${c.raw_file && S.be.mode !== 'demo' ? `<button data-raw="${esc(c.raw_file)}">Fichier d’origine</button>` : ''}</div>
-    <label class="lab" for="cm-${esc(c.id)}" style="margin-top:12px">Commentaire au contributeur<input type="text" id="cm-${esc(c.id)}" placeholder="Merci ! Pensez à…"></label>
-    <div class="row" style="margin-top:10px"><button class="pri" data-ok="${esc(c.id)}">Valider et publier</button><button data-rej="${esc(c.id)}">Rejeter</button></div>`
-    : c.review_comment ? `<p class="note">Commentaire : ${esc(c.review_comment)}</p>` : ''}
-  </article>`;
-  $('#subs').innerHTML = pend.map(card).join('') + (done.length ? `<h3 class="gap">Décisions récentes</h3>${done.map(card).join('')}` : '');
-  $('#issues').innerHTML = issuesHTML();
-}
-async function preview(cid) {
-  const el = $('#pv-' + cid), c = camp(cid);
-  el.hidden = false;
-  try {
-    const R = (await rows(cid)).filter(r => S.cat[r.variable]);
-    const v = R.some(r => r.variable === 'temperature') ? 'temperature' : R[0]?.variable;
-    const V = S.cat[v], sel = R.filter(r => r.variable === v);
-    if (c.kind === 'profile' && sel.some(r => r.depth_m != null)) {
-      const g = new Map(); sel.forEach(r => { const k = key(r.lat, r.lon); if (!g.has(k)) g.set(k, []); g.get(k).push(r); });
-      profileChart(el, [...g.values()].map((a, i) => (a.sort((x, y) => x.depth_m - y.depth_m), { name: `Station ${i + 1}`, x: a.map(r => r.value), y: a.map(r => r.depth_m), main: true })), `${V.label} (${V.unit})`, V.unit);
-    } else seriesChart(el, [{ name: V.label, x: sel.map(r => r.time), y: sel.map(r => r.value) }], `${V.label} (${V.unit})`, V.unit);
-  } catch (e) { el.textContent = 'Aperçu impossible : ' + e.message; }
-}
-async function review(cid, decision) {
-  try {
-    await S.be.review(cid, decision, ($('#cm-' + cid)?.value || '').trim());
-    await reload();
-    toast(decision === 'validated' ? 'Validé : la campagne est publique' : 'Contribution rejetée');
-  } catch (e) { fail(e, 'Décision non enregistrée'); }
+  window.open(url, '_blank', 'noopener');
+  $('#howto').hidden = false;
+  $('#howto').innerHTML = `<b>Le formulaire GitHub s’ouvre dans un nouvel onglet.</b>
+    <ol><li>Connectez-vous à GitHub si besoin (compte gratuit).</li><li>${how}</li>
+    <li>Un robot revérifie le fichier et répond sur la page en une minute environ. S’il trouve un problème, modifiez la page : la vérification se relance.</li>
+    <li>Un validateur de l’équipe relit. Une fois acceptée, la campagne apparaît sur la carte.</li></ol>
+    <p class="note">Rien ne s’est ouvert ? <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir le formulaire</a>.</p>`;
 }
 
 // ---------------------------------------------------------------- pages fixes
 function renderStatic() {
+  document.querySelectorAll('a.repo').forEach(e => { e.href = `${repoUrl()}/${e.dataset.path}`.replace(/\/$/, ''); });
+  $('#ghlink').href = repoUrl();
   const SPEC = [['time_utc', 'Date et heure UTC, ISO 8601', '2026-07-14T08:40:00Z'], ['lat, lon', 'Degrés décimaux WGS84', '46.4880, 6.6300'], ['depth_m', 'Profondeur en mètres, vide pour la surface', '12.5'], ['variable', 'Nom standard, voir le tableau suivant', 'temperature'], ['value', 'Nombre', '21.84'], ['unit', 'Unité du catalogue', '°C'], ['instrument_id', 'Identifiant de l’appareil (facultatif)', 'CTD-SLT-01']];
   $('#spec').innerHTML = SPEC.map(r => `<tr><td><code>${r[0]}</code></td><td>${r[1]}</td><td><code>${r[2]}</code></td></tr>`).join('');
   $('#vars').innerHTML = Object.values(S.cat).map(v => `<tr><td><code>${esc(v.name)}</code></td><td>${esc(v.label)}</td><td>${esc(v.unit)}</td><td>${v.min_value ?? ''} à ${v.max_value ?? ''}</td></tr>`).join('');
-  $('#api').textContent = `# Campagnes validées\nGET ${S.be.apiBase}/rest/v1/campaigns?status=eq.validated&select=id,name,organization,kind,license\n\n# Mesures d'une campagne\nGET ${S.be.apiBase}/rest/v1/measurements?campaign_id=eq.<id>&select=time,lat,lon,depth_m,variable,value,quality_flag\n\n# Stations en continu et leurs dernières valeurs\nGET ${S.be.apiBase}/rest/v1/stations?select=id,name,lat,lon,deployments(*)\nGET ${S.be.apiBase}/rest/v1/station_latest\n\n# Série d'une station (bucket_s : 0 = brut, 3600 = moyennes horaires, 86400 = journalières)\nPOST ${S.be.apiBase}/rest/v1/rpc/station_series\n{ "sid": "<id>", "vname": "air_temperature", "t0": "2026-12-01T00:00:00Z", "t1": "2026-12-16T00:00:00Z", "bucket_s": 3600 }\n\nEn-tête : apikey: <clé anon publique du site>`;
-}
+  const b = dataBase();
+  $('#api').textContent = `# Campagnes et stations, avec la liste de leurs fichiers
+${b}index.json
 
-// ---------------------------------------------------------------- membres (administrateurs)
-S.members = null;
-async function loadMembers() {
-  if (!isAdmin()) { S.members = null; return renderMembers(); }
-  $('#mem-intro').textContent = 'Chargement…';
-  try { S.members = await S.be.members(); } catch (e) { S.members = []; fail(e, 'Liste des membres'); }
-  renderMembers();
-}
-function renderMembers() {
-  const ok = isAdmin();
-  $('#mem-wrap').hidden = $('#mem-help').hidden = $('#mq').parentElement.hidden = !ok;
-  if (!ok) { $('#mem-intro').textContent = 'Réservé aux administrateurs.'; $('#members').innerHTML = ''; return; }
-  if (!S.members) return;
-  const q = $('#mq').value.trim().toLowerCase(), me = S.user?.id;
-  const list = S.members.filter(u => [u.email, u.display_name, u.organization].join(' ').toLowerCase().includes(q));
-  const count = r => S.members.filter(u => u.role === r).length;
-  $('#mem-intro').textContent = `${S.members.length} compte${S.members.length > 1 ? 's' : ''} : ${count('admin')} administrateur${count('admin') > 1 ? 's' : ''}, ${count('validator')} validateur${count('validator') > 1 ? 's' : ''}, ${count('contributor')} contributeur${count('contributor') > 1 ? 's' : ''}.`;
-  $('#members').innerHTML = list.map(u => `<tr${u.id === me ? ' class="me"' : ''}>
-    <td class="who"><b>${esc(u.display_name || u.email.split('@')[0])}</b><span>${esc(u.email)}</span></td>
-    <td data-l="Organisation">${esc(u.organization || '')}</td>
-    <td data-l="Inscription">${fDate(u.created_at)}</td>
-    <td data-l="Connexion">${u.last_sign_in_at ? fAgo(u.last_sign_in_at) : 'jamais'}</td>
-    <td data-l="Dépôts">${n0(u.n_campaigns || 0)}</td>
-    <td data-l="Rôle">${u.id === me ? `${ROLE[u.role]} (vous)`
-      : `<select data-member="${esc(u.id)}" aria-label="Rôle de ${esc(u.email)}">${Object.entries(ROLE).map(([k, l]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${l}</option>`).join('')}</select>`}</td>
-  </tr>`).join('') || '<tr><td colspan="6">Aucun compte ne correspond.</td></tr>';
-}
-async function changeRole(sel) {
-  const u = S.members.find(x => x.id === sel.dataset.member), role = sel.value;
-  if (!u || role === u.role) return;
-  if (!confirm(`Donner le rôle ${ROLE[role]} à ${u.email} ?`)) { sel.value = u.role; return; }
-  sel.disabled = true;
-  try { await S.be.setMemberRole(u.id, role); toast(`${u.email} est maintenant ${ROLE[role]}.`); await loadMembers(); }
-  catch (e) { sel.value = u.role; sel.disabled = false; fail(e, 'Changement de rôle'); }
+# Mesures d'une campagne (format standard)
+${b}campaigns/<id>/data.csv
+
+# Mesures d'une station : un fichier par mois, avec drapeau qualité
+${b}stations/<station>/<AAAA-MM>.csv
+
+# Python
+import pandas as pd, requests
+index = requests.get("${b}index.json").json()
+c = index["campaigns"][0]
+df = pd.read_csv("${b}campaigns/" + c["id"] + "/data.csv")`;
 }
 
 // ---------------------------------------------------------------- navigation
-const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'validation', 'membres', 'donnees', 'fiche'];
+const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'fiche'];
 function route() {
   const h = location.hash.slice(1).split('/')[0], v = VIEWS.includes(h) ? h : 'carte', was = S.view;
   VIEWS.forEach(x => { $('#v-' + x).hidden = x !== v; });
@@ -918,18 +713,15 @@ function route() {
   }
   if (was === 'fiche') { $('#v-fiche').innerHTML = ''; ficheKey = null; S.fmap = null; document.title = 'Sailowtech Observatory'; renderPanel(); }
   if (v === 'carte') { S.map.resize(); resizeCharts($('#panel')); }
-  if (v === 'membres') loadMembers();
 }
 function renderAll() {
   renderHeader(); renderCampSelect(); renderMap(!S.fitted); S.fitted = true;
-  renderPanel(); renderCampaigns(); renderContrib(); renderValidation(); renderStationsPage();
+  renderPanel(); renderCampaigns(); renderContrib(); renderStationsPage();
   if (S.view === 'fiche') { ficheKey = null; renderFiche(); }
-  if (S.view === 'membres') loadMembers();
 }
 async function reload() {
   S.cache.clear();
   [S.camps, S.stations, S.perm, S.latest] = await Promise.all([S.be.campaigns(), S.be.stations(), S.be.permStations(), S.be.latest()]);
-  try { S.issues = isVal() ? await S.be.issues() : []; } catch { S.issues = []; }
   renderAll();
 }
 
@@ -940,8 +732,6 @@ function wire() {
     renderMap(true); renderPanel();
   }));
   $('#q').addEventListener('input', renderCampaigns);
-  $('#mq').addEventListener('input', renderMembers);
-  $('#members').addEventListener('change', e => { if (e.target.matches('select[data-member]')) changeRole(e.target); });
   FIELDS.forEach(id => $('#' + id).addEventListener('input', () => {
     if (id === 'f-csv') { S.text = $('#f-csv').value; S.file = null; $('#filenote').textContent = ''; }
     recompute();
@@ -955,47 +745,27 @@ function wire() {
     recompute();
   });
   $('#clear').addEventListener('click', clearForm);
-  $('#report-form').addEventListener('submit', sendReport);
-  $('#rp-cancel').addEventListener('click', () => $('#report').close());
   $('#send').addEventListener('click', send);
-  $('#login-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const email = $('#l-email').value.trim();
-    try { await S.be.signIn(email); $('#login-msg').textContent = `Lien envoyé à ${email}. Ouvrez-le sur cet appareil pour vous connecter.`; }
-    catch (err) { $('#login-msg').textContent = 'Envoi impossible : ' + err.message; }
-  });
   document.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (b.id === 'logout') await S.be.signOut();
-    else if (d.pv) { S.pv = d.pv; renderPanel(); }
+    if (d.pv) { S.pv = d.pv; renderPanel(); }
     else if (d.sv) { S.sv = d.sv; renderPanel(); }
     else if (d.period) { S.period = d.period; S.view === 'fiche' ? renderFiche() : renderPanel(); }
-    else if (d.report) { const [k, id] = d.report.split(':'); const st = k === 'station' && permSt(id), c = k === 'campaign' && camp(id); openReport(st ? { kind: 'station', id, slug: st.slug, name: st.name } : { kind: 'campaign', id, name: c.name }); }
+    else if (d.report) {
+      const [k, id] = d.report.split(':'), st = k === 'station' && permSt(id), c = k === 'campaign' && camp(id);
+      window.open(reportUrl(st ? { kind: 'station', id, slug: st.slug, name: st.name } : { kind: 'campaign', id, name: c.name }), '_blank', 'noopener');
+    }
     else if (d.copylink) { const f = parseFiche(); const u = ficheUrl(targetOf(f)); try { await navigator.clipboard.writeText(u); toast('Lien copié'); } catch { prompt('Lien :', u); } }
     else if (d.copytext) { try { await navigator.clipboard.writeText(d.copytext); toast('Copié'); } catch { prompt('Texte :', d.copytext); } }
-    else if (d.issue) decideIssue(d.issue, d.decision);
-    else if (d.rawpub) { const u = await (S.be.publicRawUrl || S.be.rawFileUrl)(d.rawpub); if (u) window.open(u, '_blank', 'noopener'); else toast('Fichier introuvable'); }
     else if (d.station) openStation(d.station);
     else if (d.sdl) downloadStation(d.sdl);
     else if (d.scite) citeStation(d.scite);
     else if (d.flag) applyFlag(d.flag);
     else if (d.zoomrange) zoomRange();
-    else if (d.adddep) addDeployment(d.adddep);
-    else if (d.enddep && confirm('Retirer cet instrument ? Les mesures qu’il enverrait ensuite seront refusées.')) { try { await S.be.endDeployment(d.enddep, new Date().toISOString()); await reloadStations(); toast('Instrument retiré'); } catch (err) { fail(err, 'Retrait impossible'); } }
-    else if (d.newkey) { try { S.newKey = { sid: d.newkey, key: await S.be.createKey(d.newkey, $('#k-label-' + d.newkey).value.trim()) }; await renderStationsPage(); } catch (err) { fail(err, 'Création de clé impossible'); } }
-    else if (d.copykey) { try { await navigator.clipboard.writeText(S.newKey.key); toast('Clé copiée'); } catch { prompt('Clé :', S.newKey.key); } }
-    else if (d.revoke && confirm('Révoquer cette clé ? L’appareil qui l’utilise ne pourra plus envoyer.')) { try { await S.be.revokeKey(d.revoke); S.newKey = null; await renderStationsPage(); toast('Clé révoquée'); } catch (err) { fail(err, 'Révocation impossible'); } }
-    else if (b.id === 'ns-add') addStation();
-    else if (b.id === 'try-send') tryIngest();
     else if (d.open) openCampaign(d.open);
     else if (d.dl) download(d.dl);
     else if (d.cite) cite(d.cite);
-    else if (d.preview) preview(d.preview);
-    else if (d.ok) review(d.ok, 'validated');
-    else if (d.rej) review(d.rej, 'rejected');
-    else if (d.raw) { const u = await S.be.rawFileUrl(d.raw); if (u) window.open(u, '_blank', 'noopener'); else toast('Fichier introuvable'); }
-    else if (d.del && confirm('Retirer ce dépôt ? Ses mesures seront supprimées.')) { try { await S.be.remove(d.del); await reload(); toast('Dépôt retiré'); } catch (err) { fail(err, 'Retrait impossible'); } }
   });
 }
 
@@ -1005,8 +775,7 @@ async function boot() {
     $('#demo').hidden = S.be.mode !== 'demo';
     document.body.classList.toggle('has-demo', S.be.mode === 'demo');
     S.cat = Object.fromEntries((await S.be.catalogue()).map(v => [v.name, v]));
-    Object.assign(S, await S.be.session());
-    S.be.onAuth(async () => { Object.assign(S, await S.be.session()); await reload(); });
+    S.zones = await S.be.zones();
     S.map = createMap($('#map'), CONFIG, select);
     renderStatic();
     wire();
@@ -1016,7 +785,7 @@ async function boot() {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   } catch (e) {
     console.error(e);
-    $('#panel').innerHTML = `<h2>Chargement impossible</h2><p>${esc(e.message || e)}</p><p class="note">Vérifiez js/config.js et que supabase/schema.sql a bien été exécuté.</p>`;
+    $('#panel').innerHTML = `<h2>Chargement impossible</h2><p>${esc(e.message || e)}</p><p class="note">Vérifiez DATA_URL dans js/config.js, et que la publication du dépôt de données a réussi (onglet Actions sur GitHub).</p>`;
   }
 }
 boot();

@@ -1,37 +1,42 @@
 #!/usr/bin/env python3
-"""Envoi automatique des mesures d'une station vers le Sailowtech Observatory.
+"""Envoi automatique des mesures d'une station vers le dépôt de données du Sailowtech Observatory.
 
-Tourne sur l'appareil de la station (Raspberry Pi, PC…), avec Python 3.8+ seul
-(aucune bibliothèque à installer).
+Tourne sur l'appareil de la station (Raspberry Pi, PC…), avec Python 3.8+ et git
+(aucune bibliothèque Python à installer).
 
-  * toutes les INTERVAL_S secondes, lit les capteurs (fonction read_sensors à adapter) ;
-  * range les mesures dans une file d'attente sur le disque (queue.jsonl) ;
-  * envoie la file par paquets de 500 ; sans réseau, les mesures attendent
-    et partent au retour de la connexion. Rien n'est perdu en cas de coupure.
+  * toutes les INTERVAL_S secondes, lit les capteurs (fonction read_sensors à adapter)
+    et ajoute les mesures au fichier du mois, dans une copie locale du dépôt de données :
+    stations/<STATION>/data/AAAA-MM.csv  (time_utc,variable,value,lat,lon) ;
+  * toutes les PUSH_EVERY_S secondes (une heure par défaut), enregistre ces lignes
+    (commit) et les envoie sur GitHub (push), avec la clé de déploiement de la station ;
+  * sans réseau, les mesures restent enregistrées sur l'appareil et partent au
+    prochain envoi réussi. Rien n'est perdu en cas de coupure.
+
+Le contrôle qualité (plage plausible, saut brutal, valeur bloquée) est fait à la
+publication, par tools/build.mjs du dépôt de données : la station envoie ses valeurs brutes.
 
 Configuration : fichier station.env à côté du script (voir station.env.example).
 
 Utilisation :
   python3 station_upload.py              lit les capteurs et envoie, en boucle
-  python3 station_upload.py --once       une seule lecture puis envoi (pour cron)
-  python3 station_upload.py --csv f.csv  envoie un fichier time_utc,variable,value
-  python3 station_upload.py --test       envoie une mesure simulée et affiche la réponse
+  python3 station_upload.py --once       une lecture, et un envoi s'il est l'heure (pour cron)
+  python3 station_upload.py --push       envoie tout de suite ce qui attend
+  python3 station_upload.py --csv f.csv  ajoute un fichier time_utc,variable,value[,lat,lon] puis envoie
+  python3 station_upload.py --test       ajoute une mesure simulée et l'envoie
 """
 import argparse
 import csv
-import json
 import os
 import random
+import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-QUEUE = HERE / "queue.jsonl"
-BATCH = 500
+LAST_PUSH = HERE / ".last_push"
+HEADER = "time_utc,variable,value,lat,lon\n"
 
 
 def load_env(path=HERE / "station.env"):
@@ -42,10 +47,14 @@ def load_env(path=HERE / "station.env"):
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 env[k.strip()] = v.strip().strip('"').strip("'")
-    env.update({k: v for k, v in os.environ.items() if k in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "STATION_KEY", "INTERVAL_S")})
-    missing = [k for k in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "STATION_KEY") if not env.get(k)]
+    keys = ("REPO_DIR", "STATION", "SSH_KEY", "INTERVAL_S", "PUSH_EVERY_S", "BRANCH")
+    env.update({k: v for k, v in os.environ.items() if k in keys})
+    missing = [k for k in ("REPO_DIR", "STATION") if not env.get(k)]
     if missing:
         sys.exit(f"Il manque {', '.join(missing)} dans station.env (voir station.env.example).")
+    if not (Path(env["REPO_DIR"]) / "stations" / env["STATION"] / "station.json").exists():
+        sys.exit(f"{env['REPO_DIR']}/stations/{env['STATION']}/station.json introuvable : "
+                 "clonez le dépôt de données et vérifiez le nom de la station.")
     return env
 
 
@@ -56,7 +65,7 @@ def now_utc():
 # --------------------------------------------------------------------------
 # À ADAPTER : lecture des capteurs de votre station.
 # Renvoie une liste de {"variable": ..., "value": ...} ; noms de variables du
-# catalogue (page « Contribuer » du site) : air_temperature, humidity,
+# catalogue (variables.json du dépôt de données) : air_temperature, humidity,
 # air_pressure, wind_speed, co2…  Pour le bateau, ajoutez "lat" et "lon".
 # --------------------------------------------------------------------------
 def read_sensors():
@@ -69,56 +78,74 @@ def simulated():
             {"variable": "humidity", "value": round(80 + random.uniform(-5, 5), 1)}]
 
 
-def enqueue(readings):
+def data_dir(env):
+    return Path(env["REPO_DIR"]) / "stations" / env["STATION"] / "data"
+
+
+def append(env, readings):
+    """Ajoute les mesures au fichier de leur mois (créé avec son en-tête si besoin)."""
     t = now_utc()
-    with QUEUE.open("a", encoding="utf-8") as f:
-        for r in readings:
-            f.write(json.dumps({"time": r.get("time", t), **r}) + "\n")
+    d = data_dir(env)
+    d.mkdir(parents=True, exist_ok=True)
+    by_month = {}
+    for r in readings:
+        when = r.get("time", t)
+        by_month.setdefault(when[:7], []).append(
+            f"{when},{r['variable']},{r['value']},{r.get('lat', '')},{r.get('lon', '')}\n")
+    for month, lines in by_month.items():
+        f = d / f"{month}.csv"
+        new = not f.exists()
+        with f.open("a", encoding="utf-8", newline="") as out:
+            if new:
+                out.write(HEADER)
+            out.writelines(lines)
+    return sum(len(v) for v in by_month.values())
 
 
-def post(env, readings):
-    req = urllib.request.Request(
-        env["SUPABASE_URL"].rstrip("/") + "/rest/v1/rpc/ingest",
-        data=json.dumps({"station_key": env["STATION_KEY"], "readings": readings}).encode(),
-        headers={"apikey": env["SUPABASE_ANON_KEY"], "Authorization": "Bearer " + env["SUPABASE_ANON_KEY"],
-                 "Content-Type": "application/json"},
-        method="POST")
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read() or b"{}")
+def git(env, *args, check=True):
+    genv = dict(os.environ)
+    if env.get("SSH_KEY"):
+        genv["GIT_SSH_COMMAND"] = f'ssh -i "{env["SSH_KEY"]}" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new'
+    who = ["-c", f"user.name=Station {env['STATION']}", "-c", f"user.email={env['STATION']}@stations.invalid"]
+    return subprocess.run(["git", "-C", env["REPO_DIR"], *who, *args], env=genv, check=check,
+                          capture_output=True, text=True, timeout=120)
 
 
-def flush(env, verbose=False):
-    """Envoie la file d'attente. Renvoie True si elle est vide à la fin."""
-    if not QUEUE.exists():
+def push(env):
+    """Enregistre et envoie les nouvelles lignes. Renvoie True si tout est parti."""
+    rel = f"stations/{env['STATION']}/data"
+    branch = env.get("BRANCH", "main")
+    try:
+        git(env, "add", rel)
+        if git(env, "diff", "--cached", "--quiet", check=False).returncode == 1:
+            added = git(env, "diff", "--cached", "-U0", "--", rel).stdout.splitlines()
+            n = sum(1 for l in added if l.startswith("+") and not l.startswith("+++") and not l.startswith("+time_utc"))
+            git(env, "commit", "-q", "-m", f"{env['STATION']} : {n} mesure(s)")
+        git(env, "pull", "-q", "--rebase", "origin", branch)
+        if git(env, "rev-list", "--count", f"origin/{branch}..HEAD").stdout.strip() != "0":
+            git(env, "push", "-q", "origin", f"HEAD:{branch}")
+        LAST_PUSH.write_text(str(time.time()))
         return True
-    lines = [l for l in QUEUE.read_text(encoding="utf-8").splitlines() if l.strip()]
-    while lines:
-        batch = [json.loads(l) for l in lines[:BATCH]]
-        try:
-            res = post(env, batch)
-        except urllib.error.HTTPError as e:
-            body = e.read().decode(errors="replace")
-            if e.code in (401, 403) or "Clé de station" in body:
-                sys.exit(f"Envoi refusé ({e.code}) : clé de station inconnue ou révoquée. {body}")
-            print(f"{now_utc()} erreur {e.code}, nouvel essai plus tard : {body[:200]}", file=sys.stderr)
-            return False
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            print(f"{now_utc()} pas de réseau ({e}), {len(lines)} mesure(s) en attente", file=sys.stderr)
-            return False
-        for r in res.get("refusees", []):
-            print(f"{now_utc()} refusée : {r.get('mesure')} : {r.get('raison')}", file=sys.stderr)
-        if verbose:
-            print(json.dumps(res, ensure_ascii=False, indent=1))
-        lines = lines[BATCH:]
-        tmp = QUEUE.with_suffix(".tmp")                 # réécriture atomique de ce qui reste
-        tmp.write_text("".join(l + "\n" for l in lines), encoding="utf-8")
-        tmp.replace(QUEUE)
-    return True
+    except subprocess.CalledProcessError as e:
+        print(f"{now_utc()} envoi impossible, nouvel essai plus tard : {(e.stderr or e.stdout or '').strip()[:300]}", file=sys.stderr)
+        return False
+    except subprocess.TimeoutExpired:
+        print(f"{now_utc()} pas de réseau (délai dépassé), nouvel essai plus tard", file=sys.stderr)
+        return False
+
+
+def push_due(env):
+    every = int(env.get("PUSH_EVERY_S", 3600))
+    try:
+        return time.time() - float(LAST_PUSH.read_text()) >= every
+    except (OSError, ValueError):
+        return True
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--push", action="store_true")
     ap.add_argument("--test", action="store_true")
     ap.add_argument("--csv")
     a = ap.parse_args()
@@ -126,26 +153,28 @@ def main():
 
     if a.csv:
         with open(a.csv, newline="", encoding="utf-8-sig") as f:
-            rows = [{"time": r["time_utc"], "variable": r["variable"], "value": float(r["value"].replace(",", "."))}
-                    for r in csv.DictReader(f)]
-        with QUEUE.open("a", encoding="utf-8") as q:
-            for r in rows:
-                q.write(json.dumps(r) + "\n")
-        print(f"{len(rows)} mesure(s) ajoutée(s) à la file.")
-        sys.exit(0 if flush(env, verbose=True) else 1)
+            rows = [{"time": r["time_utc"], "variable": r["variable"], "value": float(r["value"].replace(",", ".")),
+                     "lat": r.get("lat") or "", "lon": r.get("lon") or ""} for r in csv.DictReader(f)]
+        print(f"{append(env, rows)} mesure(s) ajoutée(s).")
+        sys.exit(0 if push(env) else 1)
     if a.test:
-        enqueue(simulated())
-        sys.exit(0 if flush(env, verbose=True) else 1)
+        print(f"{append(env, simulated())} mesure(s) simulée(s) ajoutée(s).")
+        ok = push(env)
+        print("Envoyé." if ok else "Pas envoyé : voir le message ci-dessus.")
+        sys.exit(0 if ok else 1)
+    if a.push:
+        sys.exit(0 if push(env) else 1)
 
     interval = int(env.get("INTERVAL_S", 600))
     while True:
         try:
-            enqueue(read_sensors())
+            append(env, read_sensors())
         except NotImplementedError as e:
             sys.exit(str(e))
         except Exception as e:                          # un capteur en panne ne doit pas arrêter l'envoi
             print(f"{now_utc()} lecture impossible : {e}", file=sys.stderr)
-        flush(env)
+        if push_due(env):
+            push(env)
         if a.once:
             break
         time.sleep(interval - time.time() % interval)   # cale les mesures sur l'horloge (…:00, :10, :20)

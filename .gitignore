@@ -1,4 +1,4 @@
 tools/station.env
-tools/queue.jsonl
-tools/queue.tmp
+tools/.last_push
 __pycache__/
+_testdata/

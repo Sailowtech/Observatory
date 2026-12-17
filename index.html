@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#072b5d">
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
-<link href="css/style.css?v=14" rel="stylesheet">
+<link href="css/style.css?v=15" rel="stylesheet">
 </head>
 <body>
 <header class="topbar">
@@ -22,14 +22,12 @@
     <a href="#stations">Stations</a>
     <a href="#campagnes">Campagnes</a>
     <a href="#contribuer">Contribuer</a>
-    <a href="#validation" id="nav-val">Validation <i id="npend" hidden></i></a>
-    <a href="#membres" id="nav-mem" hidden>Membres</a>
     <a href="#donnees">Données</a>
   </nav>
-  <div id="auth" class="auth"></div>
+  <a id="ghlink" class="auth" href="https://github.com/Sailowtech/Observatory-data">Les données sur GitHub</a>
 </header>
 <div id="demo" class="demo" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.5M8 4.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-  <span>Version de démonstration : les données sont fictives et rien n’est enregistré.</span></div>
+  <span>Version de démonstration : les données sont fictives.</span></div>
 
 <main>
 <section id="v-carte" class="explorer">
@@ -54,39 +52,19 @@
 <section id="v-stations" class="page" hidden>
   <h2>Nos stations</h2>
   <p class="lead">Elles mesurent en continu et envoient leurs données toutes seules : la station météo, l’Open CO2 et bientôt le bateau autonome. Chaque mesure est contrôlée à son arrivée. Si un capteur déraille, on peut écarter la période concernée.</p>
-  <div id="st-admin" hidden>
-    <details id="ns-form" class="flagform"><summary>Créer une station</summary>
-      <div class="fields">
-        <label>Nom *<input type="text" id="ns-name" placeholder="Station météo de Rolle"></label>
-        <label>Organisation *<input type="text" id="ns-org" value="Sailowtech"></label>
-        <label>Type<select id="ns-kind"><option value="fixed">Fixe</option><option value="mobile">Mobile (bateau : position dans chaque mesure)</option></select></label>
-        <label>Une mesure toutes les (min)<input type="text" id="ns-every" inputmode="decimal" placeholder="10"></label>
-        <label>Latitude<input type="text" id="ns-lat" inputmode="decimal" placeholder="46.4590"></label>
-        <label>Longitude<input type="text" id="ns-lon" inputmode="decimal" placeholder="6.3380"></label>
-        <label>Altitude (m)<input type="text" id="ns-elev" inputmode="decimal" placeholder="375"></label>
-        <label>Licence<select id="ns-lic"><option>CC BY 4.0</option><option>CC0 1.0</option></select></label>
-        <label class="full">Description, emplacement<input type="text" id="ns-desc"></label>
-      </div>
-      <div class="row" style="margin-top:10px"><button class="pri" id="ns-add">Créer la station</button></div>
-    </details>
-  </div>
   <div id="st-list"></div>
-  <h3 class="gap">Envoi automatique des mesures</h3>
+  <h3 class="gap">Comment une station envoie ses mesures</h3>
   <div class="cols2">
     <div>
-      <p>L’appareil (Raspberry Pi, ESP32…) envoie ses mesures par paquets, par exemple toutes les 10 minutes, avec la clé de sa station. Le script <code>tools/station_upload.py</code> du dépôt le fait et garde les mesures en attente quand il n’y a pas de réseau.</p>
-      <pre id="ingest-doc"></pre>
-      <p class="note">Heures en UTC. Une mesure déjà reçue (même station, variable et heure) est ignorée : on peut renvoyer un paquet sans créer de doublon. La réponse liste les mesures refusées et pourquoi.</p>
+      <p>Chaque station a son dossier dans le <a class="repo" data-path="tree/main/stations">dépôt de données</a> : une fiche <code>station.json</code> (position, instruments, dates d’étalonnage) et un fichier de mesures par mois.</p>
+      <p>L’appareil (Raspberry Pi…) lit ses capteurs toutes les 10 minutes et envoie ses mesures sur GitHub toutes les heures, avec le script <code>tools/station_upload.py</code>. Sans réseau, elles attendent sur l’appareil et partent au retour de la connexion.</p>
+      <p>Il utilise une <b>clé de déploiement</b> : elle donne accès à ce seul dépôt, à aucun autre, et se retire en un clic si l’appareil est perdu.</p>
     </div>
     <div>
-      <h3 class="h4">Essayer un envoi</h3>
-      <p class="note">Ce que la base répond à l’appareil. Dans l’exemple, l’humidité à 104 % est hors de la plage plausible et la salinité n’est mesurée par aucun instrument de la station.</p>
-      <div class="fields">
-        <label class="full">Clé de la station<input type="text" id="try-key" spellcheck="false" autocomplete="off"></label>
-        <label class="full">Mesures (JSON)<textarea id="try-json" spellcheck="false"></textarea></label>
-      </div>
-      <div class="row" style="margin-top:10px"><button class="pri" id="try-send">Envoyer</button></div>
-      <ul class="checks" id="try-out"></ul>
+      <h3 class="h4">Contrôle qualité</h3>
+      <p>À chaque publication, chaque mesure reçoit un drapeau : hors de la plage plausible (mauvaise), saut brutal ou valeur bloquée (douteuse). Un validateur peut ensuite écarter une période, depuis la fiche de la station.</p>
+      <h3 class="h4">Ajouter une station ou un instrument</h3>
+      <p>Un membre ajoute ou modifie <code>station.json</code> par une demande d’ajout sur GitHub, relue comme les autres. Le README du dépôt de données donne un modèle.</p>
     </div>
   </div>
 </section>
@@ -104,15 +82,8 @@
 
 <section id="v-contribuer" class="page" hidden>
   <h2>Proposer des mesures</h2>
-  <p class="lead">Vous avez fait des mesures sur le Léman ? Déposez le fichier ici (export de la SailowCTD ou format standard). On le vérifie tout de suite, puis l’équipe le relit avant de le publier.</p>
-  <div id="login" hidden>
-    <form id="login-form" class="logincard">
-      <label class="lab" for="l-email">Adresse e-mail<input type="email" id="l-email" autocomplete="email" required></label>
-      <button class="pri" type="submit">Recevoir un lien de connexion</button>
-      <p class="note" id="login-msg">Pas de mot de passe : un lien vous est envoyé par e-mail. Un compte est créé à la première connexion.</p>
-    </form>
-  </div>
-  <div id="contrib" hidden>
+  <p class="lead">Vous avez fait des mesures sur le Léman ? Déposez le fichier ici (export de la SailowCTD ou format standard) : on le vérifie tout de suite. Vous l’envoyez ensuite sur GitHub, où un validateur de l’équipe le relit avant de le publier.</p>
+  <div id="contrib">
     <div class="form">
       <div>
         <div class="fields">
@@ -141,11 +112,13 @@
         <h3>Vérification automatique</h3>
         <ul class="checks" id="checks"></ul>
         <div class="scroll" id="preview"></div>
-        <div class="row" style="margin-top:14px"><button class="pri" id="send" disabled>Envoyer pour validation</button><span class="note" id="sendnote"></span></div>
+        <div class="row" style="margin-top:14px"><button class="pri" id="send" disabled>Envoyer sur GitHub</button><span class="note" id="sendnote"></span></div>
+        <div class="howto" id="howto" hidden></div>
+        <p class="note">Il faut un compte GitHub, gratuit. Le formulaire GitHub s’ouvre déjà rempli : vous y ajoutez le fichier et vous validez. Un robot revérifie le fichier et ouvre une demande d’ajout ; vous suivez la relecture au même endroit.</p>
       </div>
     </div>
-    <h3 class="gap">Mes dépôts</h3>
-    <div id="mine"></div>
+    <h3 class="gap">En attente de validation</h3>
+    <div id="pending"></div>
   </div>
   <h3 class="gap">Format standard</h3>
   <p class="note">Une ligne par mesure, séparateur virgule ou point-virgule. L’export de l’interface CTD (<code>utc_time</code>, <code>quantity</code>, <code>latitude</code>…) est reconnu tel quel.</p>
@@ -160,33 +133,7 @@
   </table></div>
 </section>
 
-<section id="v-validation" class="page" hidden>
-  <h2>Contributions à valider</h2>
-  <p class="lead" id="val-intro"></p>
-  <div id="subs"></div>
-  <div id="issues"></div>
-</section>
 
-<section id="v-membres" class="page" hidden>
-  <div class="row between">
-    <h2>Membres</h2>
-    <label class="search"><span class="note">Rechercher</span><input type="search" id="mq" placeholder="Nom, adresse, organisation"></label>
-  </div>
-  <p class="lead" id="mem-intro"></p>
-  <div class="scroll" id="mem-wrap"><table class="stack">
-    <thead><tr><th>Membre</th><th>Organisation</th><th>Inscription</th><th>Dernière connexion</th><th>Dépôts</th><th>Rôle</th></tr></thead>
-    <tbody id="members"></tbody>
-  </table></div>
-  <div class="cols2" id="mem-help">
-    <div><h3 class="h4">Les rôles</h3>
-      <p><b>Contributeur</b> : dépose des campagnes, qui attendent une relecture. Tout nouveau compte commence ici.</p>
-      <p><b>Validateur</b> : accepte ou refuse les dépôts, écarte des mesures, gère les stations et leurs clés, traite les signalements.</p>
-      <p><b>Administrateur</b> : comme un validateur, et donne les rôles sur cette page.</p></div>
-    <div><h3 class="h4">Ajouter quelqu’un</h3>
-      <p>Demandez à la personne de se connecter une fois au site avec son adresse (page Contribuer). Son compte apparaît alors ici, et vous pouvez lui donner un rôle.</p>
-      <p class="note">Vous ne pouvez pas changer votre propre rôle : il reste toujours au moins un administrateur. Gardez-en au moins deux, au cas où l’un quitte l’association.</p></div>
-  </div>
-</section>
 <section id="v-fiche" class="page" hidden></section>
 
 <section id="v-donnees" class="page" hidden>
@@ -198,13 +145,13 @@
       <p class="cite">Sailowtech (2026). Transect Ouchy – Évian, profils CTD [jeu de données]. Sailowtech Observatory.</p>
       <p>Le bouton « Citer » de chaque campagne donne le texte exact.</p>
       <h3 class="gap">Qualité</h3>
-      <p>Chaque mesure porte un drapeau : 1 bon, 3 douteux, 4 mauvais. Campagnes : 3 = hors de la plage plausible au dépôt, et seules les campagnes validées sont publiques. Stations : à l’arrivée, 4 = hors plage, 3 = saut brutal ou valeur bloquée ; un validateur peut ensuite marquer une période. Les moyennes horaires et journalières ne comptent que les mesures bonnes.</p>
+      <p>Chaque mesure porte un drapeau : 1 bon, 3 douteux, 4 mauvais. Campagnes : 3 = hors de la plage plausible au dépôt, et seules les campagnes validées sont publiques. Stations : à la publication, 4 = hors plage, 3 = saut brutal ou valeur bloquée ; un validateur peut ensuite marquer une période. Les moyennes horaires et journalières ne comptent que les mesures bonnes.</p>
     </div>
     <div>
       <h3>Accès par programme</h3>
-      <p>Les données validées sont lisibles sans compte par l’API REST de la base :</p>
+      <p>Tout est en fichiers, sans compte ni clé. Le point d’entrée liste les campagnes, les stations et leurs fichiers :</p>
       <pre id="api"></pre>
-      <p class="note">Python : <code>pandas.read_json(url, …)</code> avec les en-têtes <code>apikey</code>. Plus de détails dans le README du dépôt.</p>
+      <p class="note">Toutes les versions des données sont gardées dans l’historique du <a class="repo" data-path="">dépôt de données</a> : chaque ajout, sa date et qui l’a validé.</p>
     </div>
   </div>
 </section>
@@ -212,44 +159,25 @@
 
 <footer class="foot">
   <div class="footgrid">
-    <div><b>Sailowtech</b><p>L’association développe ses propres instruments de mesure et les emmène sur l’eau. Toutes nos mesures validées sont ici, en accès libre.</p><p><a href="https://sailowtech.ch/fr/">sailowtech.ch</a><br><a href="https://github.com/Sailowtech">Notre code sur GitHub</a></p></div>
+    <div><b>Sailowtech</b><p>L’association développe ses propres instruments de mesure et les emmène sur l’eau. Toutes nos mesures validées sont ici, en accès libre.</p><p><a href="https://sailowtech.ch/fr/">sailowtech.ch</a><br><a href="https://github.com/Sailowtech">Notre code et nos données sur GitHub</a></p></div>
     <div><b>Données</b><p><a href="#donnees">Licences et citation</a><br><a href="#donnees">Accès par programme</a><br><a href="#contribuer">Proposer des mesures</a></p></div>
     <div><b>Fonds de carte</b><p>© Esri, swisstopo (relief des lacs swissBATHY3D), contributeurs OpenStreetMap.</p></div>
   </div>
 </footer>
 <div class="toast" id="toast" role="status"></div>
 
-<dialog id="report" aria-labelledby="rp-title">
-  <form id="report-form" method="dialog">
-    <h2 id="rp-title">Signaler un problème</h2>
-    <p class="note">Sur : <b id="rp-target"></b>. Un validateur de l’équipe lira votre message.</p>
-    <div class="fields">
-      <label class="full">Type de problème<select id="rp-cat">
-        <option value="values">Valeurs bizarres</option><option value="position">Position ou profondeur</option>
-        <option value="metadata">Informations (instrument, date, organisation…)</option><option value="other">Autre</option></select></label>
-      <label class="full">Grandeur concernée<select id="rp-var"></select></label>
-      <label>Du (facultatif)<input type="datetime-local" id="rp-t0"></label>
-      <label>Au (facultatif)<input type="datetime-local" id="rp-t1"></label>
-      <label class="full">Ce que vous avez remarqué *<textarea id="rp-msg" maxlength="2000" required placeholder="L’humidité reste à 100 % pendant deux heures alors qu’il ne pleuvait pas."></textarea></label>
-      <label class="full">Votre e-mail (facultatif, pour vous répondre)<input type="email" id="rp-contact" maxlength="200" autocomplete="email"></label>
-    </div>
-    <p class="note" id="rp-out" role="alert"></p>
-    <div class="row"><button class="pri" type="submit">Envoyer</button><button type="button" id="rp-cancel">Annuler</button></div>
-  </form>
-</dialog>
 
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- Scripts classiques (pas de modules) : le site marche aussi ouvert directement depuis le dossier -->
-<script src="js/config.js?v=14"></script>
-<script src="js/csv.js?v=14"></script>
-<script src="js/demo-stations.js?v=14"></script>
-<script src="js/demo.js?v=14"></script>
-<script src="js/data.js?v=14"></script>
-<script src="js/map.js?v=14"></script>
-<script src="js/charts.js?v=14"></script>
-<script src="js/app.js?v=14"></script>
+<script src="js/config.js?v=15"></script>
+<script src="js/csv.js?v=15"></script>
+<script src="js/demo-stations.js?v=15"></script>
+<script src="js/demo.js?v=15"></script>
+<script src="js/data.js?v=15"></script>
+<script src="js/map.js?v=15"></script>
+<script src="js/charts.js?v=15"></script>
+<script src="js/app.js?v=15"></script>
 </body>
 </html>

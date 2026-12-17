@@ -1,4 +1,5 @@
 // Lecture des fichiers déposés et vérifications automatiques.
+// Utilisé par le site, et par les Actions du dépôt de données (même code, mêmes règles).
 // Deux formats reconnus :
 //  * le format standard (une ligne par mesure) ;
 //  * l'export CSV de l'interface de la CTD Sailowtech (ctd_interface.html).
@@ -227,5 +228,21 @@ function runChecks(table, meta, catalogue, zones) {
   add('ok', `Licence ${meta.license} : réutilisation libre${meta.license === 'CC BY 4.0' ? ' avec citation' : ''}.`);
   return C;
 }
-  Object.assign(Obs, { canonUnit, parseDelimited, parseTime, readTable, zoneOf, runChecks });
+// --- Séries des stations ------------------------------------------------------
+// Moyennes par tranche de bucket_s secondes, sur les mesures bonnes seulement (drapeau < 3).
+// bucket_s = 0 : mesures brutes. arr : [{t (ms), value, quality_flag, qc_reason}] triées.
+const EPOCH = Date.parse('2000-01-01T00:00:00Z');
+function bucketize(arr, bucket_s) {
+  const iso = t => new Date(t).toISOString();
+  if (!bucket_s) return arr.map(m => ({ time: iso(m.t), value: m.value, vmin: m.value, vmax: m.value, n: 1, quality_flag: m.quality_flag, qc_reason: m.qc_reason || null }));
+  const B = bucket_s * 1000, g = new Map();
+  for (const m of arr) {
+    if (m.quality_flag >= 3) continue;
+    const k = EPOCH + Math.floor((m.t - EPOCH) / B) * B;
+    const s = g.get(k) || (g.set(k, { sum: 0, n: 0, min: Infinity, max: -Infinity }), g.get(k));
+    s.sum += m.value; s.n++; s.min = Math.min(s.min, m.value); s.max = Math.max(s.max, m.value);
+  }
+  return [...g].sort((x, y) => x[0] - y[0]).map(([k, s]) => ({ time: iso(k), value: s.sum / s.n, vmin: s.min, vmax: s.max, n: s.n, quality_flag: 1, qc_reason: null }));
+}
+  Object.assign(Obs, { canonUnit, parseDelimited, parseTime, readTable, zoneOf, runChecks, bucketize });
 })();

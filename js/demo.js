@@ -1,6 +1,14 @@
-// Mode démo : même interface que la base Supabase (data.js), avec des données
-// d'exemple générées en mémoire. Rien n'est enregistré.
+// Mode démo : même interface que les données publiées (data.js), avec des données
+// d'exemple générées en mémoire.
 (function () {
+// Zones connues (copie de zones.json du dépôt de données), pour les vérifications en mode démo
+const ZONES = [
+  {
+    name: 'Léman',
+    polygon: [[6.148,46.207],[6.152,46.225],[6.165,46.255],[6.170,46.285],[6.195,46.315],[6.225,46.350],[6.240,46.378],[6.268,46.398],[6.300,46.415],[6.338,46.455],[6.380,46.462],[6.430,46.468],[6.470,46.478],[6.500,46.502],[6.540,46.510],[6.580,46.515],[6.630,46.505],[6.680,46.498],[6.720,46.488],[6.780,46.475],[6.840,46.460],[6.880,46.443],[6.910,46.425],[6.928,46.400],[6.905,46.385],[6.860,46.388],[6.805,46.388],[6.750,46.398],[6.680,46.405],[6.610,46.402],[6.560,46.398],[6.510,46.390],[6.470,46.378],[6.420,46.372],[6.380,46.360],[6.345,46.355],[6.330,46.368],[6.310,46.372],[6.290,46.358],[6.250,46.330],[6.230,46.300],[6.205,46.270],[6.175,46.240],[6.158,46.212]],
+    margin_km: 1   // tolérance autour du contour (approximatif) : stations sur la rive
+  }
+];
 const CATALOGUE = [
   ['temperature', 'Température de l’eau', '°C', -2, 35, 'water'],
   ['oxygen', 'Oxygène dissous', 'µmol/L', 0, 600, 'water'],
@@ -86,55 +94,21 @@ function stationsOf(cid, rows) {
 
 function demoBackend() {
   const { C, M } = build();
-  const user = { id: 'demo', email: 'demo@exemple.org' };
-  const profile = { role: 'admin', display_name: 'Démo', organization: 'Sailowtech' };
-  const ISSUES = [{ id: 'i1', target_kind: 'station', target_id: 'st-epfl', target_name: 'Station météo EPFL', category: 'values', variable: 'humidity',
-    t0: new Date(Date.now() - 5 * 864e5).toISOString(), t1: new Date(Date.now() - 5 * 864e5 + 2 * 36e5).toISOString(),
-    message: 'L’humidité reste à 100 % pendant deux heures alors qu’il ne pleuvait pas. Capteur bloqué ?', contact: 'marie@exemple.ch',
-    created_at: new Date(Date.now() - 4 * 864e5).toISOString(), status: 'open', resolution: null, resolved_at: null }];
-  const day = n => new Date(Date.now() - n * 864e5).toISOString();
-  const MEMBERS = [
-    { id: 'demo', email: 'demo@exemple.org', display_name: 'Démo', organization: 'Sailowtech', role: 'admin', created_at: day(90), last_sign_in_at: day(0) },
-    { id: 'u-marie', email: 'marie@exemple.ch', display_name: 'Marie', organization: 'Sailowtech', role: 'validator', created_at: day(80), last_sign_in_at: day(3) },
-    { id: 'club', email: 'plongee@exemple.ch', display_name: 'Club de plongée', organization: 'Club de plongée (exemple)', role: 'contributor', created_at: day(30), last_sign_in_at: day(26) },
-    { id: 'u-leo', email: 'leo@exemple.ch', display_name: 'Léo', organization: 'EPFL', role: 'contributor', created_at: day(2), last_sign_in_at: null }
-  ];
+  const pub = C.filter(c => c.status === 'validated');
   return {
     mode: 'demo',
     async catalogue() { return CATALOGUE; },
-    async session() { return { user, profile }; },
-    onAuth() {},
-    async signIn() { return { demo: true }; },
-    async signOut() {},
-    async campaigns() { return C.map(c => ({ ...c })); },
-    async stations() { return C.flatMap(c => stationsOf(c.id, M[c.id])); },
+    async zones() { return ZONES; },
+    async refresh() { return false; },
+    async campaigns() { return pub.map(c => ({ ...c, published_at: c.submitted_at })); },
+    async stations() { return pub.flatMap(c => stationsOf(c.id, M[c.id])); },
     async measurements(cid) { return M[cid] || []; },
-    async submit(meta, rows, file, onProgress) {
-      const id = 'd' + Date.now().toString(36);
-      C.push({ ...meta, id, status: 'pending', submitted_at: iso(Date.now()), submitted_by: 'demo', raw_file: file ? file.name : null, review_comment: null });
-      M[id] = rows.map(r => ({ ...r }));
-      onProgress?.(1);
-      return id;
+    fileUrl: () => null,
+    // Contributions en attente : en vrai, les pull requests ouvertes du dépôt de données
+    async pending() {
+      return C.filter(c => c.status === 'pending').map(c => ({ title: c.name, url: Obs.repoUrl() + '/pulls', created_at: c.submitted_at, by: 'club-plongee' }));
     },
-    async review(id, decision, comment) {
-      const c = C.find(x => x.id === id);
-      if (c) Object.assign(c, { status: decision, review_comment: comment || null, reviewed_at: iso(Date.now()) });
-    },
-    async remove(id) { const i = C.findIndex(x => x.id === id); if (i >= 0) C.splice(i, 1); delete M[id]; },
-    async rawFileUrl() { return null; },
-    // Signalements (démo)
-    async report(o) { ISSUES.unshift({ ...o, id: 'i' + Math.random().toString(36).slice(2, 8), created_at: new Date().toISOString(), status: 'open', resolution: null, resolved_at: null }); },
-    async issues() { return ISSUES.map(i => ({ ...i })); },
-    async resolveIssue(id, decision, comment) { const i = ISSUES.find(x => x.id === id); if (i) Object.assign(i, { status: decision, resolution: comment || null, resolved_at: decision === 'open' ? null : new Date().toISOString() }); },
-    async members() { return MEMBERS.map(u => ({ ...u, n_campaigns: C.filter(c => (c.submitted_by || 'demo') === u.id).length })); },
-    async setMemberRole(uid, role) {
-      if (uid === user.id) throw new Error('Vous ne pouvez pas changer votre propre rôle');
-      const u = MEMBERS.find(x => x.id === uid);
-      if (!u) throw new Error('Compte introuvable');
-      u.role = role;
-    },
-    ...Obs.demoStations(CATALOGUE),
-    apiBase: 'https://VOTRE-PROJET.supabase.co'
+    ...Obs.demoStations(CATALOGUE)
   };
 }
   Object.assign(Obs, { demoBackend });

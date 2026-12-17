@@ -1,20 +1,18 @@
-// Mode démo, stations en continu : mêmes fonctions que la base (data.js),
-// en mémoire. Une mesure "en direct" arrive toutes les 20 secondes.
+// Mode démo, stations en continu : mêmes fonctions que les données publiées (data.js),
+// en mémoire. Une nouvelle mesure arrive toutes les 20 secondes.
 (function () {
 let seed = 11;
 const R = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const nz = a => (R() - .5) * 2 * a;
 const iso = t => new Date(t).toISOString();
-const uid = p => p + Math.random().toString(36).slice(2, 10);
-const EPOCH = Date.parse('2000-01-01T00:00:00Z');
 
 function demoStations(CATALOGUE) {
   const cat = Object.fromEntries(CATALOGUE.map(v => [v.name, v]));
   const NOW = Date.now(), STEP = 600e3, DAY = 864e5;
-  const stations = [], deployments = [], keys = [];
+  const stations = [], deployments = [];
   const data = new Map();           // id de station -> { variable -> [{t, value, quality_flag, qc_reason, deployment_id}] }
 
-  // Même contrôle qualité que qc_check() dans schema.sql
+  // Même contrôle qualité que tools/build.mjs du dépôt de données
   function qc(st, v, t, val) {
     const c = cat[v], arr = data.get(st.id)?.[v] || [];
     if ((c.min_value != null && val < c.min_value) || (c.max_value != null && val > c.max_value)) return [4, 'hors de la plage plausible'];
@@ -82,7 +80,6 @@ function demoStations(CATALOGUE) {
   // --- Bateau autonome : déclaré, pas encore de mesures
   stations.push({ id: 'st-bateau', slug: 'bateau-autonome', name: 'Bateau autonome', kind: 'mobile', lat: null, lon: null, elevation_m: null,
     organization: 'Sailowtech', description: 'Mesures de surface pendant ses sorties ; chaque mesure porte sa position.', license: 'CC BY 4.0', interval_s: 10, public: true, created_at: iso(NOW - 2 * DAY) });
-  keys.push({ id: 'k1', station_id: epfl.id, label: 'Raspberry Pi de la station', key: 'slt_demo', created_at: iso(t0 - 2 * DAY), last_used_at: iso(NOW), revoked: false });
 
   // --- Mesures "en direct" (démo) : marche aléatoire à partir de la dernière valeur
   setInterval(() => {
@@ -93,7 +90,6 @@ function demoStations(CATALOGUE) {
       const step = { co2: 1.5, air_pressure: .05, humidity: .4, wind_speed: .4, air_temperature: .05 }[v] ?? .1;
       store(epfl, dep, v, t, +Math.max(0, last.value + nz(step)).toFixed(2));
     }
-    keys[0].last_used_at = iso(t);
   }, 20000);
 
   const withDeps = s => ({ ...s, deployments: deployments.filter(d => d.station_id === s.id).map(d => ({ ...d })) });
@@ -109,47 +105,7 @@ function demoStations(CATALOGUE) {
     },
     async series(sid, v, t0, t1, bucket_s) {
       const a = Date.parse(t0), b = Date.parse(t1);
-      const arr = (data.get(sid)?.[v] || []).filter(m => m.t >= a && m.t < b);
-      if (!bucket_s) return arr.map(m => ({ time: iso(m.t), value: m.value, vmin: m.value, vmax: m.value, n: 1, quality_flag: m.quality_flag, qc_reason: m.qc_reason }));
-      const B = bucket_s * 1000, g = new Map();
-      for (const m of arr) {
-        if (m.quality_flag >= 3) continue;
-        const k = EPOCH + Math.floor((m.t - EPOCH) / B) * B;
-        const s = g.get(k) || (g.set(k, { sum: 0, n: 0, min: Infinity, max: -Infinity }), g.get(k));
-        s.sum += m.value; s.n++; s.min = Math.min(s.min, m.value); s.max = Math.max(s.max, m.value);
-      }
-      return [...g].sort((x, y) => x[0] - y[0]).map(([k, s]) => ({ time: iso(k), value: s.sum / s.n, vmin: s.min, vmax: s.max, n: s.n, quality_flag: 1, qc_reason: null }));
-    },
-    async flagPeriod(sid, v, t0, t1, flag, reason) {
-      const a = Date.parse(t0), b = Date.parse(t1); let c = 0;
-      for (const [k, arr] of Object.entries(data.get(sid) || {})) {
-        if (v && k !== v) continue;
-        for (const m of arr) if (m.t >= a && m.t < b) { m.quality_flag = flag; m.qc_reason = reason || (flag === 1 ? null : m.qc_reason); c++; }
-      }
-      return c;
-    },
-    async createStation(o) { const s = { ...o, id: uid('st-'), created_at: iso(Date.now()) }; stations.push(s); return s.id; },
-    async createDeployment(o) { const d = { ...o, id: uid('dp-') }; deployments.push(d); return d.id; },
-    async endDeployment(id, t) { const d = deployments.find(x => x.id === id); if (d) d.ended_at = t; },
-    async stationKeys(sid) { return keys.filter(k => k.station_id === sid).map(({ key, ...k }) => k); },
-    async createKey(sid, label) { const key = 'slt_' + Array.from({ length: 48 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join(''); keys.push({ id: uid('k'), station_id: sid, label, key, created_at: iso(Date.now()), last_used_at: null, revoked: false }); return key; },
-    async revokeKey(id) { const k = keys.find(x => x.id === id); if (k) k.revoked = true; },
-    async ingest(key, readings) {
-      const k = keys.find(x => x.key === key && !x.revoked);
-      if (!k) throw new Error('Clé de station inconnue ou révoquée');
-      if (!Array.isArray(readings) || readings.length > 1000) throw new Error('readings doit être un tableau de 1000 mesures au plus');
-      const st = stations.find(s => s.id === k.station_id), refused = [];
-      let saved = 0;
-      for (const r of readings.slice().sort((a, b) => String(a.time).localeCompare(String(b.time)))) {
-        const t = Date.parse(r.time), val = Number(r.value);
-        if (isNaN(t) || !r.variable || r.value == null || isNaN(val)) { refused.push({ mesure: r, raison: 'format illisible ou champ manquant' }); continue; }
-        if (t > Date.now() + 3e5) { refused.push({ mesure: r, raison: 'date dans le futur (UTC attendu)' }); continue; }
-        const dep = depAt(st.id, r.variable, t);
-        if (!dep) { refused.push({ mesure: r, raison: 'aucun déploiement ne mesure cette variable à cette date' }); continue; }
-        saved += store(st, dep, r.variable, t, val, r.lat, r.lon);
-      }
-      k.last_used_at = iso(Date.now());
-      return { recues: readings.length, enregistrees: saved, doublons: readings.length - saved - refused.length, refusees: refused };
+      return Obs.bucketize((data.get(sid)?.[v] || []).filter(m => m.t >= a && m.t < b), bucket_s);
     }
   };
 }

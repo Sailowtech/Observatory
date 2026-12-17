@@ -1,125 +1,84 @@
-// Accès aux données : la base Supabase, ou le mode démo si config.js est vide.
-// Les deux exposent la même interface, utilisée par app.js.
+// Accès aux données : les fichiers publiés par le dépôt de données (GitHub Pages),
+// ou le mode démo si DATA_URL est vide dans config.js.
+// Les deux exposent la même interface, utilisée par app.js. Le site ne fait que lire :
+// les ajouts passent par GitHub (formulaire, pull request, validation).
 (function () {
-  const { CONFIG, demoBackend } = Obs;
+  const { CONFIG, demoBackend, parseDelimited, bucketize } = Obs;
+
 async function createBackend() {
-  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY || !window.supabase) return demoBackend();
-  return supabaseBackend();
+  if (!CONFIG.DATA_URL) return demoBackend();
+  const be = githubBackend();
+  await be.load();
+  return be;
 }
 
-function supabaseBackend() {
-  const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
-  const must = ({ data, error }) => { if (error) throw error; return data; };
+// Liens GitHub du dépôt de données (aussi utilisés en mode démo)
+const repoUrl = () => `https://github.com/${CONFIG.DATA_REPO}`;
+function issueUrl(template, fields) {
+  const q = new URLSearchParams({ template, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null && v !== '')) });
+  return `${repoUrl()}/issues/new?${q}`;
+}
+async function pendingFromGitHub() {
+  const r = await fetch(`https://api.github.com/repos/${CONFIG.DATA_REPO}/pulls?state=open&per_page=50`, { headers: { Accept: 'application/vnd.github+json' } });
+  if (!r.ok) throw new Error(`GitHub répond ${r.status}`);
+  return (await r.json()).map(p => ({ title: p.title.replace(/^Contribution : /, ''), url: p.html_url, created_at: p.created_at,
+    by: (p.body || '').match(/@([\w-]+)/)?.[1] || p.user?.login }));
+}
 
-  // Supabase renvoie au plus 1000 lignes par requête : on pagine
-  async function all(build) {
-    const out = [];
-    for (let from = 0; ; from += 1000) {
-      const data = must(await build().range(from, from + 999));
-      out.push(...data);
-      if (data.length < 1000) return out;
-    }
+function githubBackend() {
+  const base = CONFIG.DATA_URL.replace(/\/?$/, '/');
+  let idx = null, fetchedAt = 0;
+  const months = new Map();                      // "slug/AAAA-MM" -> Promise<[{t, variable, value, ...}]>
+  async function get(path, type) {
+    const r = await fetch(base + path, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`${path} : erreur ${r.status}`);
+    return type === 'text' ? r.text() : r.json();
+  }
+  const table = text => { const p = parseDelimited(text); return p.rows.map(r => Object.fromEntries(p.header.map((h, i) => [h, (r[i] ?? '').trim()]))); };
+  const num = s => s === '' || s == null ? null : +s;
+  function month(slug, m) {
+    const k = slug + '/' + m;
+    if (!months.has(k)) months.set(k, get(`stations/${slug}/${m}.csv`, 'text').then(t => table(t).map(r => ({
+      t: Date.parse(r.time_utc), variable: r.variable, value: +r.value, quality_flag: +r.quality_flag, qc_reason: r.qc_reason || null, lat: num(r.lat), lon: num(r.lon)
+    }))).catch(e => { months.delete(k); throw e; }));
+    return months.get(k);
   }
 
   return {
-    mode: 'live',
-    apiBase: CONFIG.SUPABASE_URL,
-    anonKey: CONFIG.SUPABASE_ANON_KEY,
-
-    async catalogue() { return must(await sb.from('variables').select('*')); },
-
-    async session() {
-      const { data: { session } } = await sb.auth.getSession();
-      const user = session?.user ?? null;
-      let profile = null;
-      if (user) profile = (await sb.from('profiles').select('role, display_name, organization').eq('id', user.id).maybeSingle()).data;
-      return { user, profile };
+    mode: 'github',
+    repo: CONFIG.DATA_REPO,
+    base,
+    async load() { idx = await get('index.json'); fetchedAt = Date.now(); },
+    // Relit index.json au plus toutes les 4 minutes ; true si de nouvelles données sont publiées
+    async refresh() {
+      if (Date.now() - fetchedAt < 4 * 60e3) return false;
+      const before = idx.generated_at;
+      await this.load();
+      if (idx.generated_at === before) return false;
+      months.clear();
+      return true;
     },
-    onAuth(cb) {
-      sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') setTimeout(cb, 0); });
-    },
-    async signIn(email) {
-      if (location.protocol === 'file:') throw new Error('la connexion par e-mail ne marche que sur le site en ligne (ou via http://localhost).');
-      must(await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname + '#contribuer' } }));
-      return {};
-    },
-    async signOut() { await sb.auth.signOut(); },
-
-    async campaigns() {
-      return all(() => sb.from('campaigns')
-        .select('id, name, description, organization, kind, instrument, serial_number, calibration_date, license, status, checks, raw_file, submitted_by, submitted_at, review_comment, reviewed_at')
-        .order('submitted_at', { ascending: false }));
-    },
-    async stations() { return all(() => sb.from('campaign_positions').select('*')); },
+    async catalogue() { return idx.variables; },
+    async zones() { return idx.zones; },
+    async campaigns() { return idx.campaigns.map(({ positions, ...c }) => ({ ...c, status: 'validated' })); },
+    async stations() { return idx.campaigns.flatMap(c => c.positions.map(p => ({ ...p, campaign_id: c.id }))); },
     async measurements(cid) {
-      return all(() => sb.from('measurements')
-        .select('time, lat, lon, depth_m, variable, value, instrument_id, quality_flag')
-        .eq('campaign_id', cid).order('time').order('id'));
+      return table(await get(`campaigns/${encodeURIComponent(cid)}/data.csv`, 'text')).map(r => ({
+        time: r.time_utc, lat: +r.lat, lon: +r.lon, depth_m: num(r.depth_m), variable: r.variable, value: +r.value, unit: r.unit, quality_flag: +r.quality_flag, instrument_id: r.instrument_id || null
+      }));
     },
-
-    async submit(meta, rows, file, onProgress) {
-      const { data: { user } } = await sb.auth.getUser();
-      if (!user) throw new Error('Connectez-vous d’abord.');
-      const c = must(await sb.from('campaigns').insert(meta).select('id').single());
-      try {
-        if (file) {
-          const path = `${user.id}/${c.id}/${file.name.replace(/[^\w.\-]+/g, '_')}`;
-          const up = await sb.storage.from('raw-files').upload(path, file);
-          if (!up.error) await sb.from('campaigns').update({ raw_file: path }).eq('id', c.id);
-        }
-        for (let i = 0; i < rows.length; i += 1000) {
-          must(await sb.from('measurements').insert(rows.slice(i, i + 1000).map(r => ({ ...r, campaign_id: c.id }))));
-          onProgress?.(Math.min(1, (i + 1000) / rows.length));
-        }
-      } catch (e) {
-        await sb.from('campaigns').delete().eq('id', c.id);   // pas de campagne à moitié déposée
-        throw e;
-      }
-      return c.id;
+    async permStations() { return idx.stations.map(({ latest, ...s }) => s); },
+    async latest() { return idx.stations.flatMap(s => s.latest.map(m => ({ ...m, station_id: s.id }))); },
+    async series(sid, v, t0, t1, bucket_s) {
+      const st = idx.stations.find(s => s.id === sid);
+      if (!st) return [];
+      const a = Date.parse(t0), b = Date.parse(t1), m0 = t0.slice(0, 7), m1 = t1.slice(0, 7);
+      const parts = await Promise.all(st.months.filter(m => m >= m0 && m <= m1).map(m => month(st.slug, m)));
+      return bucketize(parts.flat().filter(r => r.variable === v && r.t >= a && r.t < b), bucket_s);
     },
-    async review(id, decision, comment) {
-      must(await sb.rpc('review_campaign', { cid: id, decision, comment: comment || null }));
-    },
-    async remove(id) { must(await sb.from('campaigns').delete().eq('id', id)); },
-    async rawFileUrl(path) {
-      const { data } = await sb.storage.from('raw-files').createSignedUrl(path, 600);
-      return data?.signedUrl ?? null;
-    },
-
-    // ---- stations en continu
-    async permStations() {
-      return must(await sb.from('stations').select('*, deployments(*)').order('name'));
-    },
-    async latest() { return all(() => sb.from('station_latest').select('*')); },
-    async series(sid, variable, t0, t1, bucket_s) {
-      return all(() => sb.rpc('station_series', { sid, vname: variable, t0, t1, bucket_s: bucket_s || 0 }));
-    },
-    async flagPeriod(sid, variable, t0, t1, flag, reason) {
-      return must(await sb.rpc('flag_period', { sid, vname: variable || null, t0, t1, flag, reason: reason || null }));
-    },
-    async createStation(o) { return must(await sb.from('stations').insert(o).select('id').single()).id; },
-    async createDeployment(o) { return must(await sb.from('deployments').insert(o).select('id').single()).id; },
-    async endDeployment(id, t) { must(await sb.from('deployments').update({ ended_at: t }).eq('id', id)); },
-    async stationKeys(sid) {
-      return must(await sb.from('station_keys').select('id, station_id, label, created_at, last_used_at, revoked').eq('station_id', sid).order('created_at'));
-    },
-    async createKey(sid, label) { return must(await sb.rpc('create_station_key', { sid, label: label || null })); },
-    async revokeKey(id) { must(await sb.from('station_keys').update({ revoked: true }).eq('id', id)); },
-    async ingest(station_key, readings) { return must(await sb.rpc('ingest', { station_key, readings })); },
-
-    // ---- signalements
-    async report(o) { must(await sb.from('issues').insert(o)); },
-    async issues() {
-      const { data: { session } } = await sb.auth.getSession();
-      if (!session) return [];
-      return must(await sb.from('issues').select('*').order('created_at', { ascending: false }).limit(200));
-    },
-    async resolveIssue(id, decision, comment) { must(await sb.rpc('resolve_issue', { iid: id, decision, comment: comment || null })); },
-    // Membres (administrateurs seulement : la base refuse les autres)
-    async members() { return must(await sb.rpc('list_members')); },
-    async setMemberRole(uid, role) { must(await sb.rpc('set_member_role', { uid, new_role: role })); },
-    publicRawUrl(path) { return sb.storage.from('raw-files').createSignedUrl(path, 3600).then(r => r.data?.signedUrl ?? null); }
+    fileUrl: path => base + path,
+    pending: pendingFromGitHub
   };
 }
-  Object.assign(Obs, { createBackend });
+  Object.assign(Obs, { createBackend, repoUrl, issueUrl, pendingFromGitHub });
 })();
