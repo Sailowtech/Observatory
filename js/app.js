@@ -65,14 +65,14 @@ function renderHeader() {
 // ---------------------------------------------------------------- carte
 function renderCampSelect() {
   const f = $('#f-camp'), cur = f.value;
-  f.innerHTML = '<option value="all">Toutes</option>' + pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''))
+  f.innerHTML = '<option value="all">Vue d’ensemble</option>' + pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''))
     .map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   f.value = [...f.options].some(o => o.value === cur) ? cur : 'all';
 }
+// La liste « Campagne » ne cache rien : elle sert à aller voir une campagne (zoom + sélection).
 function visible() {
-  const f = $('#f-camp').value;
   const k = { profile: $('#k-profile').checked, track: $('#k-track').checked, fixed: $('#k-fixed').checked };
-  return pub().filter(c => (f === 'all' || c.id === f) && k[c.kind]);
+  return pub().filter(c => k[c.kind]);
 }
 function renderMap(fit) {
   const vis = visible(), points = [], lines = [], coords = [];
@@ -84,7 +84,7 @@ function renderMap(fit) {
     } else st.forEach(s => points.push(point(s.lon, s.lat, { cid: c.id, kind: c.kind, lat: s.lat, lon: s.lon })));
   }
   S.map.setData({ points, lines });
-  const showSt = $('#k-fixed').checked && $('#f-camp').value === 'all';
+  const showSt = $('#k-fixed').checked;
   const st = showSt ? S.perm.map(s => ({ s, p: posOf(s) })).filter(x => x.p) : [];
   st.forEach(x => coords.push([x.p[1], x.p[0]]));
   S.map.setStations(st.map(({ s, p }) => {
@@ -113,9 +113,20 @@ function pickProfile(k) {
 }
 function select(s) {
   S.sel = s;
+  if ($('#f-camp')) $('#f-camp').value = s?.cid && [...$('#f-camp').options].some(o => o.value === s.cid) ? s.cid : 'all';
   renderMap(false);
   renderPanel();
 }
+// Description d'une campagne : paragraphes séparés par une ligne vide ; « Titre : texte » donne une partie titrée.
+function descParts(t) {
+  return String(t || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => {
+    const m = x.match(/^([^:\n]{2,40}?) ?: ([\s\S]+)$/);
+    return m && !/[.,;]/.test(m[1]) ? { title: m[1], body: m[2][0].toUpperCase() + m[2].slice(1) } : { title: '', body: x };
+  });
+}
+const descHtml = t => descParts(t).map(p => `<div class="dpart">${p.title ? `<h4>${esc(p.title)}</h4>` : ''}<p>${esc(p.body).replace(/\n/g, '<br>')}</p></div>`).join('');
+const descShort = t => { const b = descParts(t)[0]?.body || ''; return b.length > 180 ? b.slice(0, 177).replace(/\s+\S*$/, '') + '…' : b; };
+
 // Avertissement sous le graphique quand toutes les valeurs affichées sont marquées douteuses
 const doubtNote = label => `<p class="doubt" role="note">Valeurs douteuses : toutes les mesures de ${esc(label.toLowerCase())} de cette campagne sont marquées douteuses. Les raisons sont dans la description.</p>`;
 
@@ -151,10 +162,11 @@ function openCampaign(cid) {
   const c = camp(cid), st = stOf(cid);
   if (!c || !st.length) return;
   $('#f-camp').value = c.status === 'validated' ? cid : 'all';
-  for (const k of ['profile', 'track', 'fixed']) $('#k-' + k).checked = true;
+  $('#k-' + c.kind).checked = true;
   S.sel = { cid, kind: c.kind, lat: st[0].lat, lon: st[0].lon };
   location.hash = 'carte';
-  renderMap(true);
+  renderMap(false);
+  S.map.fit(st.map(s => [s.lon, s.lat]));   // on va voir ses points, les autres restent affichés
   renderPanel();
 }
 
@@ -217,9 +229,9 @@ async function renderPanel() {
     <div class="seg" role="group" aria-label="Variable">${vars.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
     <div id="pchart" class="chart"></div>
     <p class="insight" id="insight"></p>
-    ${c.description ? `<p class="note">${esc(c.description)}</p>` : ''}
+    <p class="note caption" id="pcap"></p>
     <div class="row">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">Fiche complète</a>`}<button data-dl="${esc(c.id)}">Télécharger le CSV</button><button data-cite="${esc(c.id)}">Citer</button><button data-report="campaign:${esc(c.id)}">Signaler un problème</button></div>
-    <p class="note">Licence ${esc(c.license)}.</p>`;
+    ${c.description ? `<details class="about"${S.view === 'fiche' ? ' open' : ''}><summary>À propos de cette campagne</summary>${descHtml(c.description)}<p class="note">Licence ${esc(c.license)}.</p></details>` : `<p class="note">Licence ${esc(c.license)}.</p>`}`;
 
   const sel = here.filter(r => r.variable === S.pv);
   const vals = sel.map(r => +r.value);
@@ -248,13 +260,12 @@ async function renderPanel() {
         if (!best || g > best.g) best = { g, z: (m[i].depth_m + m[i - 1].depth_m) / 2 };
       }
     }
-    ins.textContent = !m.length ? 'Aucune mesure valable à cette station.'
+    ins.textContent = !m.length ? 'Aucune mesure valable pour ce profil.'
       : best && best.g > .3 && m[0].value - m.at(-1).value > 1
       ? `Thermocline vers ${n0(best.z)} m : l’eau passe de ${n2(m[0].value)} °C en surface à ${n2(m.at(-1).value)} °C au fond.`
       : `${V.label} : ${n2(m[0].value)} ${V.unit} à ${n2(m[0].depth_m)} m, ${n2(m.at(-1).value)} ${V.unit} à ${n2(m.at(-1).depth_m)} m.${S.pv === 'temperature' ? ' Pas de thermocline marquée.' : ''}`;
-    ins.insertAdjacentHTML('afterend', `<p class="note">Courbes : médiane des mesures par tranche de ${n2(step)} m${doubtful ? '' : ', mesures douteuses exclues'}. Les valeurs brutes sont dans l’onglet Données.</p>`);
     if (doubtful) el.insertAdjacentHTML('afterend', doubtNote(V.label));
-    ins.insertAdjacentHTML('afterend', nSt > 1 ? `<p class="note">En orange, ce profil. En gris, ${nSt === 2 ? 'l’autre profil' : `les ${nSt - 1} autres profils`} de la campagne.</p>` : '');
+    $('#pcap').textContent = `${nSt > 1 ? `En orange, ce profil ; en gris, ${nSt === 2 ? 'l’autre' : `les ${nSt - 1} autres`}. ` : ''}Médiane par tranche de ${n2(step)} m${doubtful ? '' : ', mesures douteuses exclues'}.`;
   } else {
     const s = sel.slice().sort((a, b) => a.time < b.time ? -1 : 1);
     seriesChart(el, [{ name: V.label, x: s.map(r => r.time), y: s.map(r => r.value) }], `${V.label} (${V.unit})`, V.unit);
@@ -610,7 +621,7 @@ function tabInfo(f) {
         <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div>
         <div><span>Licence</span><b>${esc(c.license)}</b></div>
       </div>
-      ${c.description ? `<p>${esc(c.description)}</p>` : ''}
+      ${c.description ? `<div class="about">${descHtml(c.description)}</div>` : ''}
       ${vars.length ? `<p class="note">Grandeurs : ${vars.map(v => esc(S.cat[v]?.label || v)).join(', ')}.</p>` : ''}</div>
       <div>${citeBlock(`${c.organization} (${y}). ${c.name} [jeu de données]. Sailowtech Observatory. Licence ${c.license}. ${url}`, url)}</div></div>`;
   }
@@ -640,7 +651,7 @@ function renderCampaigns() {
   const list = pub().filter(c => [c.name, c.organization, c.instrument, c.description].join(' ').toLowerCase().includes(q))
     .sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''));
   $('#camps').innerHTML = list.map(c => `<tr>
-    <td><b>${esc(c.name)}</b>${c.description ? `<br><span class="note">${esc(c.description)}</span>` : ''}</td>
+    <td><b>${esc(c.name)}</b>${c.description ? `<br><span class="note">${esc(descShort(c.description))}</span>` : ''}</td>
     <td data-l="Type">${KIND[c.kind]}</td><td data-l="Date">${startOf(c.id) ? fDate(startOf(c.id)) : ''}</td><td data-l="Organisation">${esc(c.organization)}</td><td data-l="Instrument">${esc(c.instrument)}</td><td data-l="Mesures">${n0(nOf(c.id))}</td>
     <td><div class="row"><a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">Fiche</a><button data-open="${esc(c.id)}">Carte</button><button data-dl="${esc(c.id)}">CSV</button><button data-cite="${esc(c.id)}">Citer</button></div></td></tr>`).join('')
     || `<tr><td colspan="7">Aucune campagne ne correspond.</td></tr>`;
@@ -783,9 +794,13 @@ async function reload() {
 
 function wire() {
   addEventListener('hashchange', route);
-  ['#f-camp', '#k-profile', '#k-track', '#k-fixed'].forEach(s => $(s).addEventListener('change', () => {
-    if (S.sel && (S.sel.kind === 'station' ? !($('#k-fixed').checked && $('#f-camp').value === 'all') : !visible().some(c => c.id === S.sel.cid))) S.sel = null;
-    renderMap(true); renderPanel();
+  $('#f-camp').addEventListener('change', e => {
+    if (e.target.value !== 'all') return openCampaign(e.target.value);
+    S.sel = null; renderMap(true); renderPanel();
+  });
+  ['#k-profile', '#k-track', '#k-fixed'].forEach(s => $(s).addEventListener('change', () => {
+    if (S.sel && (S.sel.kind === 'station' ? !$('#k-fixed').checked : !visible().some(c => c.id === S.sel.cid))) { S.sel = null; $('#f-camp').value = 'all'; }
+    renderMap(false); renderPanel();
   }));
   $('#q').addEventListener('input', renderCampaigns);
   FIELDS.forEach(id => $('#' + id).addEventListener('input', () => {

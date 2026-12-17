@@ -262,3 +262,10 @@ td .row{gap:6px}
 .pbar select{flex:1;min-width:0;min-height:32px;padding:0 8px;font:inherit;font-size:13px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);color:var(--ink)}
 .pbar button{min-width:32px;min-height:32px;padding:0;font-size:18px;line-height:1;border:1px solid var(--line2);border-radius:8px;background:var(--bg)}
 .pbar button:disabled{opacity:.35;cursor:default}
+.caption{margin:2px 0 10px;font-size:12px}
+details.about{margin:14px 0 4px;border-top:1px solid var(--line);padding-top:10px}
+details.about>summary{cursor:pointer;font-weight:600;color:var(--brand);list-style-position:outside;margin-left:16px}
+details.about[open]>summary{margin-bottom:6px}
+.about .dpart{margin:0 0 10px}
+.about .dpart h4{margin:0 0 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.about .dpart p{margin:0;font-size:13.5px;line-height:1.5}
