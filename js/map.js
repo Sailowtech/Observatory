@@ -161,9 +161,25 @@ function ramp(t) {
 function createMap(el, cfg, onSelect) {
   // fadeAnimation coupé : sinon, quand le navigateur ralentit l'animation (onglet en arrière-plan),
   // les tuiles du zoom précédent restent affichées (noms de lieux géants et flous)
-  // Molette : un cran = un demi-niveau de zoom, regroupé en un seul mouvement (moins de zooms successifs)
-  const map = L.map(el, { zoomSnap: .25, preferCanvas: true, fadeAnimation: false, wheelDebounceTime: 40, wheelPxPerZoomLevel: 120 })
+  const map = L.map(el, { zoomSnap: .25, preferCanvas: true, fadeAnimation: false, scrollWheelZoom: false })
     .setView([cfg.MAP_CENTER[1], cfg.MAP_CENTER[0]], cfg.MAP_ZOOM);
+  // Molette maison : le zoom de Leaflet additionne tout ce qui arrive pendant un court délai, si bien qu'un même
+  // geste zoome tantôt peu, tantôt beaucoup (selon la souris, le pavé tactile, la vitesse). Ici chaque geste fait
+  // toujours le même pas, centré sur la souris, et on ignore la suite du geste pendant l'animation.
+  const STEP = .5, WAIT = 260;
+  let acc = 0, busy = false;
+  el.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (busy) return;
+    acc += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    if (Math.abs(acc) < 40) return;                  // pavé tactile : on attend un vrai mouvement
+    const z = Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), map.getZoom() + (acc < 0 ? STEP : -STEP)));
+    acc = 0;
+    if (z === map.getZoom()) return;
+    busy = true;
+    map.setZoomAround(map.mouseEventToContainerPoint(e), z);
+    setTimeout(() => { busy = false; acc = 0; }, WAIT);
+  }, { passive: false });
   const layers = Object.fromEntries(Object.entries(BASES).map(([k, v]) => [k, typeof v === 'function' ? v() : L.tileLayer(v[0], { ...TILE, ...v[1] })]));
   layers[Object.keys(layers)[0]].addTo(map);
   L.control.layers(layers, null, { position: 'topright' }).addTo(map);
