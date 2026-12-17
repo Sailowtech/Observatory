@@ -151,7 +151,9 @@ function renderMap(fit) {
   // La sélection (un point, un trajet) est rangée dans une étiquette : c'est l'étiquette qui passe en orange, pas d'anneau.
   const isSel = f => S.sel?.cid && f.properties.cid === S.sel.cid && (f.properties.kind === 'track' || key(f.properties.lat, f.properties.lon) === key(S.sel.lat, S.sel.lon));
   const selPt = S.sel?.cid ? points.find(isSel) : null;
-  const zoneOn = [...byZone].find(([, g]) => g.items.some(isSel))?.[0];
+  const selSite = S.sel?.kind === 'site' && siteById(S.sel.id);   // un lieu choisi, rangé dans l'étiquette de sa zone
+  const zoneOn = selSite ? (byZone.has(zoneAt(selSite.lon, selSite.lat)) ? zoneAt(selSite.lon, selSite.lat) : undefined)
+    : [...byZone].find(([, g]) => g.items.some(isSel))?.[0];
   const siteOn = !zoneOn && selPt && grouped.has(selPt.properties.site) ? selPt.properties.site : null;
   S.map.setSites([
     ...[...byZone].map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: z, lat: g.lat, lon: g.lon, grouped: true, count: g.items.length, hot: z === zoneOn })),
