@@ -18,6 +18,7 @@ const badge = s => `<span class="badge b-${s}">${STATUS[s]}</span>`;
 
 const S = { be: null, view: 'carte', fmap: null, issues: [], cat: {}, camps: [], stations: [], perm: [], latest: [], period: '7j', sv: null, newKey: null, user: null, profile: null, sel: null, pv: null, cache: new Map(), text: '', file: null, table: null, checks: [], map: null, fitted: false };
 const isVal = () => ['validator', 'admin'].includes(S.profile?.role);
+const isAdmin = () => S.profile?.role === 'admin';
 // Le panneau de mesures s'affiche sur la carte, ou dans l'onglet Graphique d'une fiche
 const panelEl = () => S.view === 'fiche' ? $('#fpanel') : $('#panel');
 const curMap = () => S.view === 'fiche' ? S.fmap : S.map;
@@ -62,6 +63,7 @@ function renderHeader() {
     <div class="kpi"><b>${S.perm.filter(isLive).length}</b><span>station${S.perm.filter(isLive).length > 1 ? 's' : ''} en direct</span></div>
     ${isVal() ? `<div class="kpi${pend ? ' hot' : ''}"><b>${pend}</b><span>à relire</span></div>` : ''}`;
   $('#nav-val').hidden = !isVal();
+  $('#nav-mem').hidden = !isAdmin();
   $('#npend').textContent = pend; $('#npend').hidden = !pend || !isVal();
   const a = $('#auth');
   if (S.be.mode === 'demo') a.innerHTML = `<span>Démo (${ROLE[S.profile.role]})</span>`;
@@ -865,8 +867,44 @@ function renderStatic() {
   $('#api').textContent = `# Campagnes validées\nGET ${S.be.apiBase}/rest/v1/campaigns?status=eq.validated&select=id,name,organization,kind,license\n\n# Mesures d'une campagne\nGET ${S.be.apiBase}/rest/v1/measurements?campaign_id=eq.<id>&select=time,lat,lon,depth_m,variable,value,quality_flag\n\n# Stations en continu et leurs dernières valeurs\nGET ${S.be.apiBase}/rest/v1/stations?select=id,name,lat,lon,deployments(*)\nGET ${S.be.apiBase}/rest/v1/station_latest\n\n# Série d'une station (bucket_s : 0 = brut, 3600 = moyennes horaires, 86400 = journalières)\nPOST ${S.be.apiBase}/rest/v1/rpc/station_series\n{ "sid": "<id>", "vname": "air_temperature", "t0": "2026-12-01T00:00:00Z", "t1": "2026-12-16T00:00:00Z", "bucket_s": 3600 }\n\nEn-tête : apikey: <clé anon publique du site>`;
 }
 
+// ---------------------------------------------------------------- membres (administrateurs)
+S.members = null;
+async function loadMembers() {
+  if (!isAdmin()) { S.members = null; return renderMembers(); }
+  $('#mem-intro').textContent = 'Chargement…';
+  try { S.members = await S.be.members(); } catch (e) { S.members = []; fail(e, 'Liste des membres'); }
+  renderMembers();
+}
+function renderMembers() {
+  const ok = isAdmin();
+  $('#mem-wrap').hidden = $('#mem-help').hidden = $('#mq').parentElement.hidden = !ok;
+  if (!ok) { $('#mem-intro').textContent = 'Réservé aux administrateurs.'; $('#members').innerHTML = ''; return; }
+  if (!S.members) return;
+  const q = $('#mq').value.trim().toLowerCase(), me = S.user?.id;
+  const list = S.members.filter(u => [u.email, u.display_name, u.organization].join(' ').toLowerCase().includes(q));
+  const count = r => S.members.filter(u => u.role === r).length;
+  $('#mem-intro').textContent = `${S.members.length} compte${S.members.length > 1 ? 's' : ''} : ${count('admin')} administrateur${count('admin') > 1 ? 's' : ''}, ${count('validator')} validateur${count('validator') > 1 ? 's' : ''}, ${count('contributor')} contributeur${count('contributor') > 1 ? 's' : ''}.`;
+  $('#members').innerHTML = list.map(u => `<tr${u.id === me ? ' class="me"' : ''}>
+    <td class="who"><b>${esc(u.display_name || u.email.split('@')[0])}</b><span>${esc(u.email)}</span></td>
+    <td data-l="Organisation">${esc(u.organization || '')}</td>
+    <td data-l="Inscription">${fDate(u.created_at)}</td>
+    <td data-l="Connexion">${u.last_sign_in_at ? fAgo(u.last_sign_in_at) : 'jamais'}</td>
+    <td data-l="Dépôts">${n0(u.n_campaigns || 0)}</td>
+    <td data-l="Rôle">${u.id === me ? `${ROLE[u.role]} (vous)`
+      : `<select data-member="${esc(u.id)}" aria-label="Rôle de ${esc(u.email)}">${Object.entries(ROLE).map(([k, l]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${l}</option>`).join('')}</select>`}</td>
+  </tr>`).join('') || '<tr><td colspan="6">Aucun compte ne correspond.</td></tr>';
+}
+async function changeRole(sel) {
+  const u = S.members.find(x => x.id === sel.dataset.member), role = sel.value;
+  if (!u || role === u.role) return;
+  if (!confirm(`Donner le rôle ${ROLE[role]} à ${u.email} ?`)) { sel.value = u.role; return; }
+  sel.disabled = true;
+  try { await S.be.setMemberRole(u.id, role); toast(`${u.email} est maintenant ${ROLE[role]}.`); await loadMembers(); }
+  catch (e) { sel.value = u.role; sel.disabled = false; fail(e, 'Changement de rôle'); }
+}
+
 // ---------------------------------------------------------------- navigation
-const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'validation', 'donnees', 'fiche'];
+const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'validation', 'membres', 'donnees', 'fiche'];
 function route() {
   const h = location.hash.slice(1).split('/')[0], v = VIEWS.includes(h) ? h : 'carte', was = S.view;
   VIEWS.forEach(x => { $('#v-' + x).hidden = x !== v; });
@@ -880,11 +918,13 @@ function route() {
   }
   if (was === 'fiche') { $('#v-fiche').innerHTML = ''; ficheKey = null; S.fmap = null; document.title = 'Sailowtech Observatory'; renderPanel(); }
   if (v === 'carte') { S.map.resize(); resizeCharts($('#panel')); }
+  if (v === 'membres') loadMembers();
 }
 function renderAll() {
   renderHeader(); renderCampSelect(); renderMap(!S.fitted); S.fitted = true;
   renderPanel(); renderCampaigns(); renderContrib(); renderValidation(); renderStationsPage();
   if (S.view === 'fiche') { ficheKey = null; renderFiche(); }
+  if (S.view === 'membres') loadMembers();
 }
 async function reload() {
   S.cache.clear();
@@ -900,6 +940,8 @@ function wire() {
     renderMap(true); renderPanel();
   }));
   $('#q').addEventListener('input', renderCampaigns);
+  $('#mq').addEventListener('input', renderMembers);
+  $('#members').addEventListener('change', e => { if (e.target.matches('select[data-member]')) changeRole(e.target); });
   FIELDS.forEach(id => $('#' + id).addEventListener('input', () => {
     if (id === 'f-csv') { S.text = $('#f-csv').value; S.file = null; $('#filenote').textContent = ''; }
     recompute();

@@ -61,7 +61,7 @@ chacun publie ses fonctions dans l'objet global `Obs`.
    passe de l'association.
 2. **SQL Editor > New query** : coller tout `supabase/schema.sql`, puis **Run**.
 3. **Authentication > URL Configuration** : mettre l'adresse du site dans *Site URL*
-   (par exemple `https://sailowtech.github.io/observatory/`) et l'ajouter aux *Redirect URLs*,
+   (par exemple `https://sailowtech.github.io/Observatory/`) et l'ajouter aux *Redirect URLs*,
    avec `http://localhost:8000/` pour les tests.
 4. **Project Settings > API** : copier *Project URL* et la clé *anon public* dans `js/config.js`.
    Cette clé peut être publique : ce sont les règles du schéma qui protègent les données.
@@ -69,9 +69,9 @@ chacun publie ses fonctions dans l'objet global `Obs`.
 
 ### 2. Le site sur GitHub Pages
 
-1. Créer le dépôt `observatory` dans l'organisation GitHub Sailowtech et y pousser ce dossier.
+1. Le code est dans le dépôt `Sailowtech/Observatory`. Avec une organisation GitHub gratuite, Pages ne marche que si le dépôt est **public** (*Settings > General > Change visibility*).
 2. **Settings > Pages** : *Deploy from a branch*, branche `main`, dossier `/ (root)`.
-3. Le site est en ligne à `https://sailowtech.github.io/observatory/` une minute après chaque push.
+3. Le site est en ligne à `https://sailowtech.github.io/Observatory/` une minute après chaque push (attention à la majuscule : l'adresse suit le nom du dépôt).
    Un nom de domaine à vous (par exemple `data.sailowtech.ch`) peut s'ajouter dans la même page.
 
 ### 3. Le premier administrateur
@@ -83,7 +83,10 @@ update profiles set role = 'admin'
 where id = (select id from auth.users where email = 'votre.adresse@exemple.ch');
 ```
 
-Même chose avec `'validator'` pour chaque validateur.
+C'est la seule fois où il faut passer par le SQL. Ensuite, la page **Membres** du site (visible des
+administrateurs seulement) liste les comptes avec leur adresse et permet de donner les rôles
+de contributeur, validateur ou administrateur. Personne ne peut changer son propre rôle :
+il reste donc toujours au moins un administrateur. Gardez-en au moins deux.
 
 ## Campagnes et stations
 

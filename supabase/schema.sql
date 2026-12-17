@@ -535,3 +535,40 @@ begin
 end $$;
 revoke execute on function resolve_issue(uuid, text, text) from anon, public;
 grant execute on function resolve_issue(uuid, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Membres : les administrateurs voient les comptes et donnent les rôles
+-- ---------------------------------------------------------------------
+-- Les adresses e-mail sont dans auth.users, que le site ne peut pas lire :
+-- list_members() les renvoie, seulement à un administrateur.
+create or replace function is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and role = 'admin');
+$$;
+
+create or replace function list_members()
+returns table (id uuid, email text, display_name text, organization text, role user_role,
+               created_at timestamptz, last_sign_in_at timestamptz, n_campaigns bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Réservé aux administrateurs'; end if;
+  return query
+    select p.id, u.email::text, p.display_name, p.organization, p.role, p.created_at, u.last_sign_in_at,
+           (select count(*) from campaigns c where c.submitted_by = p.id)
+      from profiles p join auth.users u on u.id = p.id
+     order by p.created_at;
+end $$;
+revoke execute on function list_members() from anon, public;
+grant execute on function list_members() to authenticated;
+
+-- Personne ne change son propre rôle : il reste donc toujours au moins un administrateur.
+create or replace function set_member_role(uid uuid, new_role user_role)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Réservé aux administrateurs'; end if;
+  if uid = auth.uid() then raise exception 'Vous ne pouvez pas changer votre propre rôle'; end if;
+  update profiles set role = new_role where profiles.id = uid;
+  if not found then raise exception 'Compte introuvable'; end if;
+end $$;
+revoke execute on function set_member_role(uuid, user_role) from anon, public;
+grant execute on function set_member_role(uuid, user_role) to authenticated;

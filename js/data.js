@@ -115,6 +115,9 @@ function supabaseBackend() {
       return must(await sb.from('issues').select('*').order('created_at', { ascending: false }).limit(200));
     },
     async resolveIssue(id, decision, comment) { must(await sb.rpc('resolve_issue', { iid: id, decision, comment: comment || null })); },
+    // Membres (administrateurs seulement : la base refuse les autres)
+    async members() { return must(await sb.rpc('list_members')); },
+    async setMemberRole(uid, role) { must(await sb.rpc('set_member_role', { uid, new_role: role })); },
     publicRawUrl(path) { return sb.storage.from('raw-files').createSignedUrl(path, 3600).then(r => r.data?.signedUrl ?? null); }
   };
 }

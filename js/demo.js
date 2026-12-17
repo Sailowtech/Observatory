@@ -92,6 +92,13 @@ function demoBackend() {
     t0: new Date(Date.now() - 5 * 864e5).toISOString(), t1: new Date(Date.now() - 5 * 864e5 + 2 * 36e5).toISOString(),
     message: 'L’humidité reste à 100 % pendant deux heures alors qu’il ne pleuvait pas. Capteur bloqué ?', contact: 'marie@exemple.ch',
     created_at: new Date(Date.now() - 4 * 864e5).toISOString(), status: 'open', resolution: null, resolved_at: null }];
+  const day = n => new Date(Date.now() - n * 864e5).toISOString();
+  const MEMBERS = [
+    { id: 'demo', email: 'demo@exemple.org', display_name: 'Démo', organization: 'Sailowtech', role: 'admin', created_at: day(90), last_sign_in_at: day(0) },
+    { id: 'u-marie', email: 'marie@exemple.ch', display_name: 'Marie', organization: 'Sailowtech', role: 'validator', created_at: day(80), last_sign_in_at: day(3) },
+    { id: 'club', email: 'plongee@exemple.ch', display_name: 'Club de plongée', organization: 'Club de plongée (exemple)', role: 'contributor', created_at: day(30), last_sign_in_at: day(26) },
+    { id: 'u-leo', email: 'leo@exemple.ch', display_name: 'Léo', organization: 'EPFL', role: 'contributor', created_at: day(2), last_sign_in_at: null }
+  ];
   return {
     mode: 'demo',
     async catalogue() { return CATALOGUE; },
@@ -119,6 +126,13 @@ function demoBackend() {
     async report(o) { ISSUES.unshift({ ...o, id: 'i' + Math.random().toString(36).slice(2, 8), created_at: new Date().toISOString(), status: 'open', resolution: null, resolved_at: null }); },
     async issues() { return ISSUES.map(i => ({ ...i })); },
     async resolveIssue(id, decision, comment) { const i = ISSUES.find(x => x.id === id); if (i) Object.assign(i, { status: decision, resolution: comment || null, resolved_at: decision === 'open' ? null : new Date().toISOString() }); },
+    async members() { return MEMBERS.map(u => ({ ...u, n_campaigns: C.filter(c => (c.submitted_by || 'demo') === u.id).length })); },
+    async setMemberRole(uid, role) {
+      if (uid === user.id) throw new Error('Vous ne pouvez pas changer votre propre rôle');
+      const u = MEMBERS.find(x => x.id === uid);
+      if (!u) throw new Error('Compte introuvable');
+      u.role = role;
+    },
     ...Obs.demoStations(CATALOGUE),
     apiBase: 'https://VOTRE-PROJET.supabase.co'
   };

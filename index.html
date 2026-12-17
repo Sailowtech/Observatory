@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#072b5d">
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
-<link href="css/style.css?v=12" rel="stylesheet">
+<link href="css/style.css?v=14" rel="stylesheet">
 </head>
 <body>
 <header class="topbar">
@@ -23,6 +23,7 @@
     <a href="#campagnes">Campagnes</a>
     <a href="#contribuer">Contribuer</a>
     <a href="#validation" id="nav-val">Validation <i id="npend" hidden></i></a>
+    <a href="#membres" id="nav-mem" hidden>Membres</a>
     <a href="#donnees">Données</a>
   </nav>
   <div id="auth" class="auth"></div>
@@ -166,6 +167,26 @@
   <div id="issues"></div>
 </section>
 
+<section id="v-membres" class="page" hidden>
+  <div class="row between">
+    <h2>Membres</h2>
+    <label class="search"><span class="note">Rechercher</span><input type="search" id="mq" placeholder="Nom, adresse, organisation"></label>
+  </div>
+  <p class="lead" id="mem-intro"></p>
+  <div class="scroll" id="mem-wrap"><table class="stack">
+    <thead><tr><th>Membre</th><th>Organisation</th><th>Inscription</th><th>Dernière connexion</th><th>Dépôts</th><th>Rôle</th></tr></thead>
+    <tbody id="members"></tbody>
+  </table></div>
+  <div class="cols2" id="mem-help">
+    <div><h3 class="h4">Les rôles</h3>
+      <p><b>Contributeur</b> : dépose des campagnes, qui attendent une relecture. Tout nouveau compte commence ici.</p>
+      <p><b>Validateur</b> : accepte ou refuse les dépôts, écarte des mesures, gère les stations et leurs clés, traite les signalements.</p>
+      <p><b>Administrateur</b> : comme un validateur, et donne les rôles sur cette page.</p></div>
+    <div><h3 class="h4">Ajouter quelqu’un</h3>
+      <p>Demandez à la personne de se connecter une fois au site avec son adresse (page Contribuer). Son compte apparaît alors ici, et vous pouvez lui donner un rôle.</p>
+      <p class="note">Vous ne pouvez pas changer votre propre rôle : il reste toujours au moins un administrateur. Gardez-en au moins deux, au cas où l’un quitte l’association.</p></div>
+  </div>
+</section>
 <section id="v-fiche" class="page" hidden></section>
 
 <section id="v-donnees" class="page" hidden>
@@ -222,13 +243,13 @@
 <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- Scripts classiques (pas de modules) : le site marche aussi ouvert directement depuis le dossier -->
-<script src="js/config.js?v=12"></script>
-<script src="js/csv.js?v=12"></script>
-<script src="js/demo-stations.js?v=12"></script>
-<script src="js/demo.js?v=12"></script>
-<script src="js/data.js?v=12"></script>
-<script src="js/map.js?v=12"></script>
-<script src="js/charts.js?v=12"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/config.js?v=14"></script>
+<script src="js/csv.js?v=14"></script>
+<script src="js/demo-stations.js?v=14"></script>
+<script src="js/demo.js?v=14"></script>
+<script src="js/data.js?v=14"></script>
+<script src="js/map.js?v=14"></script>
+<script src="js/charts.js?v=14"></script>
+<script src="js/app.js?v=14"></script>
 </body>
 </html>
