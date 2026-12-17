@@ -11,7 +11,8 @@ const n0 = v => Math.round(v).toLocaleString('fr-CH');
 const n1 = v => (+(+v).toFixed(1)).toLocaleString('fr-CH');
 const n2 = v => (+(+v).toFixed(2)).toLocaleString('fr-CH');
 const key = (lat, lon) => (+lat).toFixed(5) + ',' + (+lon).toFixed(5);
-const KIND = { profile: 'Profils verticaux', track: 'Trajet', fixed: 'Station fixe' };
+const KIND = { profile: 'Profils verticaux', track: 'Trajet', fixed: 'Station fixe', sample: 'Échantillons' };
+const MATRIX = { sediment: 'sédiments', plankton: 'plancton' };
 const STATUS = { validated: 'Validé', pending: 'En attente', rejected: 'Rejeté' };
 const ICON = { ok: '✓', info: 'i', warn: '!', err: '✕' };
 const badge = s => `<span class="badge b-${s}">${STATUS[s]}</span>`;
@@ -101,7 +102,7 @@ function renderCampSelect() {
 }
 // La liste « Campagne » ne cache rien : elle sert à aller voir une campagne (zoom + sélection).
 function visible() {
-  const k = { profile: $('#k-profile').checked, track: $('#k-track').checked, fixed: $('#k-fixed').checked };
+  const k = { profile: $('#k-profile').checked, track: $('#k-track').checked, fixed: $('#k-fixed').checked, sample: $('#k-sample').checked };
   return pub().filter(c => k[c.kind]);
 }
 function renderMap(fit) {
@@ -329,6 +330,7 @@ async function renderPanel() {
   try { R = await rows(c.id); } catch (e) { p.innerHTML = `<p>Impossible de charger les mesures : ${esc(e.message)}</p>`; return; }
   if (tok !== panelTok) return;
   R = R.filter(r => r.quality_flag !== 4);
+  if (c.kind === 'sample') return renderSamplePanel(c, R, p);
 
   let here = R, stationIdx = 0, nSt = 1, profs = [];
   if (c.kind === 'profile') {
@@ -420,6 +422,57 @@ async function renderPanel() {
     legend({ label: V.label, min: lo, max: hi, unit: V.unit });
   }
 }
+
+// ---------------------------------------------------------------- échantillons analysés en laboratoire (PFAS…)
+// Un échantillon = une fiche de campaign.json (samples) ; ses mesures portent son identifiant dans instrument_id.
+// Un composé recherché (analytes) sans mesure n'a pas été détecté.
+function renderSamplePanel(c, R, p) {
+  const meta = c.samples?.length ? c.samples : [...new Set(R.map(r => r.instrument_id))].map(id => { const r = R.find(x => x.instrument_id === id); return { id, time_utc: r.time, lat: +r.lat, lon: +r.lon }; });
+  const list = meta.slice().sort((a, b) => a.time_utc < b.time_utc ? -1 : a.time_utc > b.time_utc ? 1 : a.id < b.id ? -1 : 1);
+  S.profiles = list.map(s => ({ k: s.id, lat: s.lat, lon: s.lon, t: s.time_utc }));
+  const pk = key(S.sel.lat, S.sel.lon);
+  const cur = list.find(s => s.id === S.sel.cast) || list.find(s => key(s.lat, s.lon) === pk) || list[0];
+  const idx = list.indexOf(cur), n = list.length;
+  const analytes = (c.analytes || [...new Set(R.map(r => r.variable))]).filter(v => S.cat[v]);
+  const val = (id, v) => R.find(r => r.instrument_id === id && r.variable === v);
+  // composés détectés au moins une fois, du plus souvent détecté au moins souvent
+  const det = analytes.map(v => [v, list.filter(s => val(s.id, v)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  if (!det.includes(S.pv)) S.pv = det.includes('pfos') ? 'pfos' : det[0];
+  const V = S.cat[S.pv] || { label: S.pv, unit: '' };
+  const mine = analytes.map(v => ({ v, r: val(cur.id, v) })), found = mine.filter(x => x.r).sort((a, b) => b.r.value - a.r.value), nd = mine.filter(x => !x.r);
+  const dup = list.filter(s => s !== cur && s.time_utc === cur.time_utc && key(s.lat, s.lon) === key(cur.lat, cur.lon));
+  const site = siteOf(cur.lat, cur.lon);
+  p.innerHTML = `<h2>${esc(c.name)}</h2>
+    <p>${KIND.sample}${c.matrix ? ` de ${MATRIX[c.matrix] || esc(c.matrix)}` : ''}, échantillon ${idx + 1} sur ${n} ${badge(c.status)}</p>
+    <div class="meta">
+      <div><span>Échantillon</span><b>${esc(cur.id)}${cur.site ? ` · ${esc(cur.site)}` : ''}${dup.length ? ` <span class="note">(duplicat : ${dup.map(d => esc(d.id)).join(', ')})</span>` : ''}</b></div>
+      <div><span>Date</span><b>${fDT(cur.time_utc)}</b></div>
+      <div><span>Position</span><b>${(+cur.lat).toFixed(4)} N, ${(+cur.lon).toFixed(4)} E</b></div>
+      ${cur.water_depth_m != null ? `<div><span>${c.matrix === 'plankton' ? 'Profondeur du fond' : 'Profondeur d’eau'}</span><b>${n1(cur.water_depth_m)} m</b></div>` : ''}
+      ${cur.water_temperature_c != null ? `<div><span>Eau</span><b>${n1(cur.water_temperature_c)} °C</b></div>` : ''}
+      ${cur.mass_g != null ? `<div><span>Masse analysée</span><b>${n2(cur.mass_g)} g</b></div>` : ''}
+      ${site ? `<div><span>Lieu suivi</span><b><a href="#lieu/${encodeURIComponent(site.id)}">${esc(site.name)}</a></b></div>` : ''}
+      <div><span>Analyse</span><b>${esc(c.instrument)}</b></div>
+    </div>
+    ${cur.note ? `<p class="note">Note de terrain : ${esc(cur.note)}</p>` : ''}
+    ${n > 1 ? `<div class="pbar" role="group" aria-label="Échantillon affiché">
+      <button data-pstep="-1" aria-label="Échantillon précédent" ${idx ? '' : 'disabled'}>‹</button>
+      <select id="psel" aria-label="Choisir l’échantillon">${list.map((s, i) => `<option value="${esc(s.id)}"${i === idx ? ' selected' : ''}>${esc(s.id)}${s.site ? ' · ' + esc(s.site) : ''} · ${esc(fDate(s.time_utc))}</option>`).join('')}</select>
+      <button data-pstep="1" aria-label="Échantillon suivant" ${idx < n - 1 ? '' : 'disabled'}>›</button>
+    </div>` : ''}
+    <h3 class="h4">Dans cet échantillon</h3>
+    ${found.length ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3 ? ' class="dim"' : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${x.r.quality_flag === 3 ? 'douteuse' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Aucun composé détecté.</p>'}
+    ${nd.length ? `<p class="note">Non détectés (${nd.length}) : ${nd.map(x => esc(S.cat[x.v].label)).join(', ')}.</p>` : ''}
+    <h3 class="h4">Comparer les échantillons</h3>
+    <div class="seg" role="group" aria-label="Composé">${det.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
+    <div id="pchart" class="chart"></div>
+    <p class="note caption">En orange, cet échantillon. Barres claires : valeurs douteuses. « n.d. » : non détecté.</p>
+    <div class="row">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">Fiche complète</a>`}<button data-dl="${esc(c.id)}">Télécharger le CSV</button><button data-cite="${esc(c.id)}">Citer</button><button data-report="campaign:${esc(c.id)}">Signaler un problème</button></div>
+    ${c.description ? `<details class="about" open><summary>À propos de cette campagne</summary>${descHtml(c.description)}<p class="note">Licence ${esc(c.license)}.</p></details>` : `<p class="note">Licence ${esc(c.license)}.</p>`}`;
+  Obs.samplesChart($('#pchart'), list.map(s => { const r = val(s.id, S.pv); return { name: s.id + (s.site ? ' · ' + s.site : ''), value: r ? +r.value : null, doubtful: r?.quality_flag === 3, main: s === cur }; }), `${V.label} (${V.unit})`, V.unit);
+}
+// petites valeurs (ng/g) : 3 chiffres significatifs
+const n2s = v => v >= 10 ? n1(v) : (+(+v).toPrecision(3)).toLocaleString('fr-CH');
 
 // ---------------------------------------------------------------- stations en continu
 const PERIODS = { '24h': ['24 heures', 864e5], '7j': ['7 jours', 7 * 864e5], '30j': ['30 jours', 30 * 864e5], '1an': ['1 an', 365 * 864e5] };
@@ -943,7 +996,7 @@ function wire() {
     if (e.target.value !== 'all') return openCampaign(e.target.value);
     S.sel = null; renderMap(true); renderPanel();
   });
-  ['#k-profile', '#k-track', '#k-fixed'].forEach(s => $(s).addEventListener('change', () => {
+  ['#k-profile', '#k-track', '#k-sample', '#k-fixed'].forEach(s => $(s).addEventListener('change', () => {
     if (S.sel && (S.sel.kind === 'station' ? !$('#k-fixed').checked : !visible().some(c => c.id === S.sel.cid))) { S.sel = null; $('#f-camp').value = 'all'; }
     renderMap(false); renderPanel();
   }));

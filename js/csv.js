@@ -218,7 +218,8 @@ function runChecks(table, meta, catalogue, zones) {
   if (meta.kind === 'profile' && !withDepth) add('warn', 'Aucune profondeur : sans capteur de pression, les profils s’afficheront en fonction du temps.');
   if (rows.some(r => r.depth != null && r.depth < 0)) add('err', 'Profondeurs négatives : la profondeur se compte vers le bas, en mètres.');
 
-  if (!meta.calibration_date) add('err', 'Date du dernier étalonnage manquante : indispensable pour que les données servent à la science.');
+  if (meta.kind === 'sample') add('ok', 'Échantillons analysés en laboratoire : l’étalonnage relève du laboratoire (étalons internes, blancs).');
+  else if (!meta.calibration_date) add('err', 'Date du dernier étalonnage manquante : indispensable pour que les données servent à la science.');
   else if (ts.length) {
     const mo = (Math.min(...ts) - Date.parse(meta.calibration_date)) / (30.44 * 864e5);
     if (mo < 0) add('warn', 'L’étalonnage est postérieur aux mesures : vérifiez la date.');

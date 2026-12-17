@@ -211,7 +211,7 @@ function createMap(el, cfg, onSelect, onZoom) {
       }
       for (const f of points) {
         const p = f.properties, fixed = p.kind === 'fixed';
-        L.circleMarker(ll(f.geometry.coordinates), { renderer, radius: fixed ? 8 : 7, color: '#ffffff', weight: 2, fillColor: fixed ? '#072b5d' : '#ff8a1f', fillOpacity: 1 })
+        L.circleMarker(ll(f.geometry.coordinates), { renderer, radius: fixed ? 8 : 7, color: '#ffffff', weight: 2, fillColor: fixed ? '#072b5d' : p.kind === 'sample' ? '#8a4fd8' : '#ff8a1f', fillOpacity: 1 })
           .on('click', () => onSelect({ cid: p.cid, kind: p.kind, lat: p.lat, lon: p.lon }))
           .addTo(gPoints);
       }

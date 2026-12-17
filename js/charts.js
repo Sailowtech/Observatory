@@ -103,6 +103,22 @@ function timeProfilesChart(el, traces, xTitle, unit) {
     xaxis, yaxis: { title: { text: 'Profondeur (m)' }, autorange: 'reversed' } }), OPTS);
 }
 
+// Échantillons d'une campagne pour un composé : une barre par échantillon (null = non détecté)
+// items : [{ name, value, doubtful, main }]
+function samplesChart(el, items, yTitle, unit) {
+  const acc = color('--acc'), base = color('--brand');
+  const x = items.map(i => i.name), y = items.map(i => i.value ?? 0);
+  const data = [{
+    type: 'bar', x, y,
+    marker: { color: items.map(i => i.main ? acc : base), opacity: items.map(i => i.doubtful ? .35 : i.main ? 1 : .8) },
+    text: items.map(i => i.value == null ? 'n.d.' : ''), textposition: 'outside', cliponaxis: false,
+    customdata: items.map(i => i.value == null ? 'non détecté' : (+i.value.toPrecision(3)).toLocaleString('fr-CH') + ' ' + unit + (i.doubtful ? ' (douteuse)' : '')),
+    hovertemplate: '%{customdata}<extra>%{x}</extra>'
+  }];
+  Plotly.react(el, data, layout({ margin: { l: 56, r: 12, t: 16, b: 96 }, bargap: .25,
+    xaxis: { tickangle: -45, tickfont: { size: 10 }, type: 'category' }, yaxis: { title: { text: yTitle }, rangemode: 'tozero' } }), OPTS);
+}
+
 const resizeCharts = root => root.querySelectorAll('.js-plotly-plot').forEach(el => Plotly.Plots.resize(el));
-  Object.assign(Obs, { profileChart, seriesChart, stationChart, timeProfilesChart, resizeCharts });
+  Object.assign(Obs, { profileChart, seriesChart, stationChart, timeProfilesChart, samplesChart, resizeCharts });
 })();
