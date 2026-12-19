@@ -296,3 +296,7 @@ table.samp td{padding:5px 8px}
 table.samp td:nth-child(2){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 table.samp td:nth-child(3){color:var(--mute);font-size:12px}
 table.samp tr.dim td:first-child,table.samp tr.dim td:nth-child(2){color:var(--mute)}
+/* langue : un élément par langue, l'autre est caché */
+html[data-lang="en"] [data-l="fr"],html[data-lang="fr"] [data-l="en"]{display:none!important}
+.langbtn{flex:none;min-height:30px;padding:0 10px;margin-left:-8px;font-size:12px;font-weight:700;letter-spacing:.04em;border-radius:99px}
+@media(max-width:600px){.langbtn{margin:0 10px 0 0}}

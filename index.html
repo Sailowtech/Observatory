@@ -1,45 +1,48 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sailowtech Observatory</title>
-<meta name="description" content="Mesures du Léman faites par Sailowtech et ses partenaires : profils CTD, CO2, météo en continu. Vérifiées, cartographiées et ouvertes à tous.">
+<!-- Langue choisie avant l'affichage : pas de passage furtif par l'anglais -->
+<script>try { if (localStorage.getItem('obs-lang') === 'fr') { document.documentElement.dataset.lang = 'fr'; document.documentElement.lang = 'fr'; } } catch (e) {}</script>
+<meta name="description" content="Lake Geneva measurements by Sailowtech and its partners: CTD profiles, CO2, live weather. Checked, mapped and open to all." data-fr-content="Mesures du Léman faites par Sailowtech et ses partenaires : profils CTD, CO2, météo en continu. Vérifiées, cartographiées et ouvertes à tous.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#072b5d">
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
-<link href="css/style.css?v=43" rel="stylesheet">
+<link href="css/style.css?v=45" rel="stylesheet">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="#carte" aria-label="Sailowtech Observatory, accueil">
+  <a class="brand" href="#carte" aria-label="Sailowtech Observatory, home" data-fr-aria-label="Sailowtech Observatory, accueil">
     <img src="img/logo-sailowtech.png" alt="Sailowtech" width="132" height="66" onerror="this.replaceWith(Object.assign(document.createElement('b'),{className:'wordmark',textContent:'SAILOWTECH'}))">
     <span>Observatory</span>
   </a>
   <nav id="nav" aria-label="Sections">
-    <a href="#carte">Carte</a>
+    <a href="#carte" data-fr="Carte">Map</a>
     <a href="#stations">Stations</a>
-    <a href="#campagnes">Campagnes</a>
-    <a href="#contribuer">Contribuer</a>
-    <a href="#donnees">Données</a>
+    <a href="#campagnes" data-fr="Campagnes">Campaigns</a>
+    <a href="#contribuer" data-fr="Contribuer">Contribute</a>
+    <a href="#donnees" data-fr="Données">Data</a>
   </nav>
-  <a id="ghlink" class="auth" href="https://github.com/Sailowtech/Observatory-data">Les données sur GitHub</a>
+  <a id="ghlink" class="auth" href="https://github.com/Sailowtech/Observatory-data" data-fr="Les données sur GitHub">Data on GitHub</a>
+  <button id="lang" class="langbtn" type="button">FR</button>
 </header>
 <div id="demo" class="demo" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.5M8 4.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-  <span>Version de démonstration : les données sont fictives.</span></div>
+  <span data-fr="Version de démonstration : les données sont fictives.">Demo version: the data are made up.</span></div>
 
 <main>
 <section id="v-carte" class="explorer">
   <div class="mapwrap">
-    <div id="map" class="map" role="region" aria-label="Carte des mesures"></div>
-    <div class="mapctrl" role="group" aria-label="Filtres de la carte">
-      <label class="lab" for="f-camp">Aller à une campagne<select id="f-camp"><option value="all">Vue d’ensemble</option></select></label>
-      <label class="lab" for="f-span">Période<select id="f-span"><option value="all">Toute la période</option></select></label>
+    <div id="map" class="map" role="region" aria-label="Map of measurements" data-fr-aria-label="Carte des mesures"></div>
+    <div class="mapctrl" role="group" aria-label="Map filters" data-fr-aria-label="Filtres de la carte">
+      <label class="lab" for="f-camp"><span data-fr="Aller à une campagne">Go to a campaign</span><select id="f-camp"><option value="all">Overview</option></select></label>
+      <label class="lab" for="f-span"><span data-fr="Période">Period</span><select id="f-span"><option value="all">All time</option></select></label>
       <div class="types">
-        <label class="ck"><input type="checkbox" id="k-profile" checked><span class="dot" style="background:#ff8a1f"></span>Profils</label>
-        <label class="ck"><input type="checkbox" id="k-track" checked><span class="dot" style="background:#2fb4b6"></span>Trajets</label>
-        <label class="ck"><input type="checkbox" id="k-sample" checked><span class="dot" style="background:#8a4fd8"></span>Échantillons</label>
+        <label class="ck"><input type="checkbox" id="k-profile" checked><span class="dot" style="background:#ff8a1f"></span><span data-fr="Profils">Profiles</span></label>
+        <label class="ck"><input type="checkbox" id="k-track" checked><span class="dot" style="background:#2fb4b6"></span><span data-fr="Trajets">Tracks</span></label>
+        <label class="ck"><input type="checkbox" id="k-sample" checked><span class="dot" style="background:#8a4fd8"></span><span data-fr="Échantillons">Samples</span></label>
         <label class="ck"><input type="checkbox" id="k-fixed" checked><span class="dot dia" style="background:#072b5d"></span>Stations</label>
       </div>
     </div>
@@ -47,22 +50,34 @@
   </div>
   <aside class="side">
     <div class="kpis" id="kpis"></div>
-    <div class="panel" id="panel" aria-live="polite"><p class="note">Chargement…</p></div>
+    <div class="panel" id="panel" aria-live="polite"><p class="note" data-fr="Chargement…">Loading…</p></div>
   </aside>
 </section>
 
 <section id="v-stations" class="page" hidden>
-  <h2>Nos stations</h2>
-  <p class="lead">Elles mesurent en continu et envoient leurs données toutes seules : la station météo, l’Open CO2 et bientôt le bateau autonome. Chaque mesure est contrôlée à son arrivée. Si un capteur déraille, on peut écarter la période concernée.</p>
+  <h2 data-fr="Nos stations">Our stations</h2>
+  <p class="lead" data-l="en">They measure around the clock and send their data on their own: the weather station, the Open CO2 and, soon, the autonomous boat. Every measurement is checked when it arrives. If a sensor goes wrong, the period concerned can be set aside.</p>
+  <p class="lead" data-l="fr">Elles mesurent en continu et envoient leurs données toutes seules : la station météo, l’Open CO2 et bientôt le bateau autonome. Chaque mesure est contrôlée à son arrivée. Si un capteur déraille, on peut écarter la période concernée.</p>
   <div id="st-list"></div>
-  <h3 class="gap">Comment une station envoie ses mesures</h3>
+  <h3 class="gap" data-fr="Comment une station envoie ses mesures">How a station sends its measurements</h3>
   <div class="cols2">
-    <div>
+    <div data-l="en">
+      <p>Each station has its folder in the <a class="repo" data-path="tree/main/stations">data repository</a>: a <code>station.json</code> sheet (position, instruments, calibration dates) and one file of measurements per month.</p>
+      <p>The device (Raspberry Pi…) reads its sensors every 10 minutes and sends its measurements to GitHub every hour, with the script <code>tools/station_upload.py</code>. Without a network, they wait on the device and leave when the connection is back.</p>
+      <p>It uses a <b>deploy key</b>: it gives access to this repository only, to no other, and can be revoked in one click if the device is lost.</p>
+    </div>
+    <div data-l="fr">
       <p>Chaque station a son dossier dans le <a class="repo" data-path="tree/main/stations">dépôt de données</a> : une fiche <code>station.json</code> (position, instruments, dates d’étalonnage) et un fichier de mesures par mois.</p>
       <p>L’appareil (Raspberry Pi…) lit ses capteurs toutes les 10 minutes et envoie ses mesures sur GitHub toutes les heures, avec le script <code>tools/station_upload.py</code>. Sans réseau, elles attendent sur l’appareil et partent au retour de la connexion.</p>
       <p>Il utilise une <b>clé de déploiement</b> : elle donne accès à ce seul dépôt, à aucun autre, et se retire en un clic si l’appareil est perdu.</p>
     </div>
-    <div>
+    <div data-l="en">
+      <h3 class="h4">Quality control</h3>
+      <p>At each publication, every measurement gets a flag: outside the plausible range (bad), sudden jump or stuck value (doubtful). A validator can then set a period aside, from the station’s page.</p>
+      <h3 class="h4">Adding a station or an instrument</h3>
+      <p>A member adds or edits <code>station.json</code> through a pull request on GitHub, reviewed like the others. The data repository’s README gives a template.</p>
+    </div>
+    <div data-l="fr">
       <h3 class="h4">Contrôle qualité</h3>
       <p>À chaque publication, chaque mesure reçoit un drapeau : hors de la plage plausible (mauvaise), saut brutal ou valeur bloquée (douteuse). Un validateur peut ensuite écarter une période, depuis la fiche de la station.</p>
       <h3 class="h4">Ajouter une station ou un instrument</h3>
@@ -73,64 +88,66 @@
 
 <section id="v-campagnes" class="page" hidden>
   <div class="row between">
-    <h2>Campagnes de mesure</h2>
-    <label class="search"><span class="note">Rechercher</span><input type="search" id="q" placeholder="Nom, organisation, instrument"></label>
+    <h2 data-fr="Campagnes de mesure">Measurement campaigns</h2>
+    <label class="search"><span class="note" data-fr="Rechercher">Search</span><input type="search" id="q" placeholder="Name, organisation, instrument" data-fr-placeholder="Nom, organisation, instrument"></label>
   </div>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>Campagne</th><th>Type</th><th>Date</th><th>Organisation</th><th>Instrument</th><th>Mesures</th><th></th></tr></thead>
+    <thead><tr><th data-fr="Campagne">Campaign</th><th>Type</th><th>Date</th><th data-fr="Organisation">Organisation</th><th>Instrument</th><th data-fr="Mesures">Measurements</th><th></th></tr></thead>
     <tbody id="camps"></tbody>
   </table></div>
 </section>
 
 <section id="v-contribuer" class="page" hidden>
-  <h2>Proposer des mesures</h2>
-  <p class="lead">Vous avez fait des mesures sur le Léman ? Déposez le fichier ici (export de la SailowCTD ou format standard) : on le vérifie tout de suite. Vous l’envoyez ensuite sur GitHub, où un validateur de l’équipe le relit avant de le publier.</p>
+  <h2 data-fr="Proposer des mesures">Submit measurements</h2>
+  <p class="lead" data-l="en">Have you taken measurements on Lake Geneva? Drop the file here (SailowCTD export or standard format): it is checked straight away. You then send it to GitHub, where a validator from the team reviews it before publishing it.</p>
+  <p class="lead" data-l="fr">Vous avez fait des mesures sur le Léman ? Déposez le fichier ici (export de la SailowCTD ou format standard) : on le vérifie tout de suite. Vous l’envoyez ensuite sur GitHub, où un validateur de l’équipe le relit avant de le publier.</p>
   <div id="contrib">
     <div class="form">
       <div>
         <div class="fields">
-          <label class="full">Nom de la campagne *<input type="text" id="f-name" placeholder="Profil CTD au large de Morges"></label>
-          <label>Organisation *<input type="text" id="f-org"></label>
-          <label>Type de mesure *<select id="f-kind"><option value="profile">Profils verticaux (CTD)</option><option value="track">Trajet (bateau)</option><option value="fixed">Station fixe (météo, CO2)</option></select></label>
+          <label class="full"><span data-fr="Nom de la campagne *">Campaign name *</span><input type="text" id="f-name" placeholder="CTD profile off Morges" data-fr-placeholder="Profil CTD au large de Morges"></label>
+          <label><span data-fr="Organisation *">Organisation *</span><input type="text" id="f-org"></label>
+          <label><span data-fr="Type de mesure *">Type of measurement *</span><select id="f-kind"><option value="profile" data-fr="Profils verticaux (CTD)">Vertical profiles (CTD)</option><option value="track" data-fr="Trajet (bateau)">Track (boat)</option><option value="fixed" data-fr="Station fixe (météo, CO2)">Fixed station (weather, CO2)</option></select></label>
           <label>Instrument *<input type="text" id="f-instr" placeholder="CTD Sailowtech #1"></label>
-          <label>Numéro de série<input type="text" id="f-serial"></label>
-          <label>Dernier étalonnage *<input type="date" id="f-calib"></label>
-          <label>Licence<select id="f-lic"><option>CC BY 4.0</option><option>CC0 1.0</option></select></label>
-          <label class="full">Description, conditions de mesure<input type="text" id="f-desc"></label>
-          <label class="full">Fichier CSV<input type="file" id="f-file" accept=".csv,.txt,text/csv"></label>
-          <details class="full"><summary>Position ou profondeur absentes du fichier</summary>
+          <label><span data-fr="Numéro de série">Serial number</span><input type="text" id="f-serial"></label>
+          <label><span data-fr="Dernier étalonnage *">Last calibration *</span><input type="date" id="f-calib"></label>
+          <label><span data-fr="Licence">Licence</span><select id="f-lic"><option>CC BY 4.0</option><option>CC0 1.0</option></select></label>
+          <label class="full"><span data-fr="Description, conditions de mesure">Description, measurement conditions</span><input type="text" id="f-desc"></label>
+          <label class="full"><span data-fr="Fichier CSV">CSV file</span><input type="file" id="f-file" accept=".csv,.txt,text/csv"></label>
+          <details class="full"><summary data-fr="Position ou profondeur absentes du fichier">Position or depth missing from the file</summary>
             <div class="fields" style="margin-top:10px">
               <label>Latitude<input type="text" id="f-lat" inputmode="decimal" placeholder="46.4880"></label>
               <label>Longitude<input type="text" id="f-lon" inputmode="decimal" placeholder="6.6300"></label>
-              <label>Profondeur (m)<input type="text" id="f-depth" inputmode="decimal" placeholder="0.5"></label>
+              <label><span data-fr="Profondeur (m)">Depth (m)</span><input type="text" id="f-depth" inputmode="decimal" placeholder="0.5"></label>
             </div>
-            <p class="note">Utilisées seulement pour les lignes qui n’en ont pas.</p>
+            <p class="note" data-fr="Utilisées seulement pour les lignes qui n’en ont pas.">Used only for the rows that have none.</p>
           </details>
-          <label class="full">… ou contenu collé<textarea id="f-csv" spellcheck="false" placeholder="time_utc,lat,lon,depth_m,variable,value,unit,instrument_id"></textarea></label>
+          <label class="full"><span data-fr="… ou contenu collé">… or pasted content</span><textarea id="f-csv" spellcheck="false" placeholder="time_utc,lat,lon,depth_m,variable,value,unit,instrument_id"></textarea></label>
         </div>
-        <div class="row" style="margin-top:12px"><button id="clear" type="button">Vider le formulaire</button><span class="note" id="filenote"></span></div>
+        <div class="row" style="margin-top:12px"><button id="clear" type="button" data-fr="Vider le formulaire">Clear the form</button><span class="note" id="filenote"></span></div>
       </div>
       <div>
-        <h3>Vérification automatique</h3>
+        <h3 data-fr="Vérification automatique">Automatic check</h3>
         <ul class="checks" id="checks"></ul>
         <div class="scroll" id="preview"></div>
-        <div class="row" style="margin-top:14px"><button class="pri" id="send" disabled>Envoyer sur GitHub</button><span class="note" id="sendnote"></span></div>
+        <div class="row" style="margin-top:14px"><button class="pri" id="send" disabled data-fr="Envoyer sur GitHub">Send to GitHub</button><span class="note" id="sendnote"></span></div>
         <div class="howto" id="howto" hidden></div>
-        <p class="note">Il faut un compte GitHub, gratuit. Le formulaire GitHub s’ouvre déjà rempli : vous y ajoutez le fichier et vous validez. Un robot revérifie le fichier et ouvre une demande d’ajout ; vous suivez la relecture au même endroit.</p>
+        <p class="note" data-fr="Il faut un compte GitHub, gratuit. Le formulaire GitHub s’ouvre déjà rempli : vous y ajoutez le fichier et vous validez. Un robot revérifie le fichier et ouvre une demande d’ajout ; vous suivez la relecture au même endroit.">You need a GitHub account (free). The GitHub form opens already filled in: you add the file and submit. A bot checks the file again and opens a pull request; you follow the review in the same place.</p>
       </div>
     </div>
-    <h3 class="gap">En attente de validation</h3>
+    <h3 class="gap" data-fr="En attente de validation">Awaiting validation</h3>
     <div id="pending"></div>
   </div>
-  <h3 class="gap">Format standard</h3>
-  <p class="note">Une ligne par mesure, séparateur virgule ou point-virgule. L’export de l’interface CTD (<code>utc_time</code>, <code>quantity</code>, <code>latitude</code>…) est reconnu tel quel.</p>
+  <h3 class="gap" data-fr="Format standard">Standard format</h3>
+  <p class="note" data-l="en">One row per measurement, comma or semicolon separated. The CTD interface export (<code>utc_time</code>, <code>quantity</code>, <code>latitude</code>…) is recognised as is.</p>
+  <p class="note" data-l="fr">Une ligne par mesure, séparateur virgule ou point-virgule. L’export de l’interface CTD (<code>utc_time</code>, <code>quantity</code>, <code>latitude</code>…) est reconnu tel quel.</p>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>Colonne</th><th>Contenu</th><th>Exemple</th></tr></thead>
+    <thead><tr><th data-fr="Colonne">Column</th><th data-fr="Contenu">Content</th><th data-fr="Exemple">Example</th></tr></thead>
     <tbody id="spec"></tbody>
   </table></div>
-  <h3 class="gap">Variables acceptées</h3>
+  <h3 class="gap" data-fr="Variables acceptées">Accepted variables</h3>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>variable</th><th>Grandeur</th><th>Unité</th><th>Plage plausible</th></tr></thead>
+    <thead><tr><th>variable</th><th data-fr="Grandeur">Quantity</th><th data-fr="Unité">Unit</th><th data-fr="Plage plausible">Plausible range</th></tr></thead>
     <tbody id="vars"></tbody>
   </table></div>
 </section>
@@ -141,9 +158,17 @@
 <section id="v-lieu" class="page" hidden></section>
 
 <section id="v-donnees" class="page" hidden>
-  <h2>Utiliser nos données</h2>
+  <h2 data-fr="Utiliser nos données">Using our data</h2>
   <div class="cols2">
-    <div>
+    <div data-l="en">
+      <h3>Licence and citation</h3>
+      <p>Each campaign has its own licence (CC BY 4.0 or CC0). With CC BY, cite the organisation that took the measurements, for example:</p>
+      <p class="cite">Sailowtech (2026). Ouchy – Évian transect, CTD profiles [dataset]. Sailowtech Observatory.</p>
+      <p>The “Cite” button of each campaign gives the exact text.</p>
+      <h3 class="gap">Quality</h3>
+      <p>Each measurement has a flag: 1 good, 3 doubtful, 4 bad. Campaigns: 3 = outside the plausible range at submission, and only validated campaigns are public. Stations: at publication, 4 = out of range, 3 = sudden jump or stuck value; a validator can then flag a period. Hourly and daily means only count good measurements.</p>
+    </div>
+    <div data-l="fr">
       <h3>Licence et citation</h3>
       <p>Chaque campagne porte sa licence (CC BY 4.0 ou CC0). Avec CC BY, citez l’organisation qui a mesuré, par exemple :</p>
       <p class="cite">Sailowtech (2026). Transect Ouchy – Évian, profils CTD [jeu de données]. Sailowtech Observatory.</p>
@@ -152,10 +177,11 @@
       <p>Chaque mesure porte un drapeau : 1 bon, 3 douteux, 4 mauvais. Campagnes : 3 = hors de la plage plausible au dépôt, et seules les campagnes validées sont publiques. Stations : à la publication, 4 = hors plage, 3 = saut brutal ou valeur bloquée ; un validateur peut ensuite marquer une période. Les moyennes horaires et journalières ne comptent que les mesures bonnes.</p>
     </div>
     <div>
-      <h3>Accès par programme</h3>
-      <p>Tout est en fichiers, sans compte ni clé. Le point d’entrée liste les campagnes, les stations et leurs fichiers :</p>
+      <h3 data-fr="Accès par programme">Programmatic access</h3>
+      <p data-fr="Tout est en fichiers, sans compte ni clé. Le point d’entrée liste les campagnes, les stations et leurs fichiers :">Everything is plain files, no account or key needed. The entry point lists the campaigns, the stations and their files:</p>
       <pre id="api"></pre>
-      <p class="note">Toutes les versions des données sont gardées dans l’historique du <a class="repo" data-path="">dépôt de données</a> : chaque ajout, sa date et qui l’a validé.</p>
+      <p class="note" data-l="en">Every version of the data is kept in the history of the <a class="repo" data-path="">data repository</a>: each addition, its date and who validated it.</p>
+      <p class="note" data-l="fr">Toutes les versions des données sont gardées dans l’historique du <a class="repo" data-path="">dépôt de données</a> : chaque ajout, sa date et qui l’a validé.</p>
     </div>
   </div>
 </section>
@@ -163,9 +189,11 @@
 
 <footer class="foot">
   <div class="footgrid">
-    <div><b>Sailowtech</b><p>L’association développe ses propres instruments de mesure et les emmène sur l’eau. Toutes nos mesures validées sont ici, en accès libre.</p><p><a href="https://sailowtech.ch/fr/">sailowtech.ch</a><br><a href="https://github.com/Sailowtech">Notre code et nos données sur GitHub</a></p></div>
-    <div><b>Données</b><p><a href="#donnees">Licences et citation</a><br><a href="#donnees">Accès par programme</a><br><a href="#contribuer">Proposer des mesures</a></p></div>
-    <div><b>Fonds de carte</b><p>© Esri, swisstopo (relief des lacs swissBATHY3D), contributeurs OpenStreetMap.</p></div>
+    <div><b>Sailowtech</b>
+      <p data-fr="L’association développe ses propres instruments de mesure et les emmène sur l’eau. Toutes nos mesures validées sont ici, en accès libre.">The association builds its own measuring instruments and takes them out on the water. All our validated measurements are here, open to all.</p>
+      <p><a href="https://sailowtech.ch/fr/">sailowtech.ch</a><br><a href="https://github.com/Sailowtech" data-fr="Notre code et nos données sur GitHub">Our code and data on GitHub</a></p></div>
+    <div><b data-fr="Données">Data</b><p><a href="#donnees" data-fr="Licences et citation">Licences and citation</a><br><a href="#donnees" data-fr="Accès par programme">Programmatic access</a><br><a href="#contribuer" data-fr="Proposer des mesures">Submit measurements</a></p></div>
+    <div><b data-fr="Fonds de carte">Base maps</b><p data-fr="© Esri, swisstopo (relief des lacs swissBATHY3D), contributeurs OpenStreetMap.">© Esri, swisstopo (lake relief swissBATHY3D), OpenStreetMap contributors.</p></div>
   </div>
 </footer>
 <div class="toast" id="toast" role="status"></div>
@@ -175,13 +203,15 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
 <!-- Scripts classiques (pas de modules) : le site marche aussi ouvert directement depuis le dossier -->
-<script src="js/config.js?v=43"></script>
-<script src="js/csv.js?v=43"></script>
-<script src="js/demo-stations.js?v=43"></script>
-<script src="js/demo.js?v=43"></script>
-<script src="js/data.js?v=43"></script>
-<script src="js/map.js?v=43"></script>
-<script src="js/charts.js?v=43"></script>
-<script src="js/app.js?v=43"></script>
+<script src="js/config.js?v=45"></script>
+<script src="js/i18n.js?v=45"></script>
+<script>Obs.applyLang();</script>
+<script src="js/csv.js?v=45"></script>
+<script src="js/demo-stations.js?v=45"></script>
+<script src="js/demo.js?v=45"></script>
+<script src="js/data.js?v=45"></script>
+<script src="js/map.js?v=45"></script>
+<script src="js/charts.js?v=45"></script>
+<script src="js/app.js?v=45"></script>
 </body>
 </html>

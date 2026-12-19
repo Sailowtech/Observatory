@@ -17,7 +17,7 @@ function layout(extra) {
     margin: { l: 56, r: 12, t: 8, b: 44 },
     paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
     font: { family: 'Inter, system-ui, sans-serif', size: 12, color: ink },
-    separators: ', ', showlegend: false, hovermode: 'closest',
+    separators: Obs.lang && Obs.lang() === 'en' ? '.,' : ', ', showlegend: false, hovermode: 'closest',
     hoverlabel: { font: { family: 'Inter, sans-serif' } },
     ...extra,
     xaxis: { ...ax, ...(extra.xaxis || {}) },
@@ -33,7 +33,7 @@ function profileChart(el, traces, xTitle, unit) {
     type: 'scatter', x: t.x, y: t.y, name: t.name,
     mode: t.main && t.x.length < 40 ? 'lines+markers' : 'lines', marker: { size: 5 },
     line: { color: t.main ? acc : mute, width: t.main ? 2.5 : 1.1 }, opacity: t.main ? 1 : traces.length > 8 ? .28 : .45,
-    hovertemplate: `%{x:.2f} ${unit} à %{y:.1f} m<extra>${t.name}</extra>`
+    hovertemplate: `%{x:.2f} ${unit} ${Obs.L ? Obs.L('at', 'à') : 'à'} %{y:.1f} m<extra>${t.name}</extra>`
   }));
   data.sort((a, b) => (a.line.color === acc) - (b.line.color === acc));
   // Une eau bien mélangée donne des valeurs presque constantes : on garde une échelle minimale
@@ -45,7 +45,7 @@ function profileChart(el, traces, xTitle, unit) {
     const span = Math.max(Math.abs(mid) * .02, unit === '°C' ? 1 : 0);
     if (hi - lo < span) xaxis.range = [mid - span / 2, mid + span / 2];
   }
-  Plotly.react(el, data, layout({ xaxis, yaxis: { title: { text: 'Profondeur (m)' }, autorange: 'reversed' } }), OPTS);
+  Plotly.react(el, data, layout({ xaxis, yaxis: { title: { text: Obs.L('Depth (m)', 'Profondeur (m)') }, autorange: 'reversed' } }), OPTS);
 }
 
 // traces : [{ name, x: dates ISO, y: valeurs }]
@@ -89,7 +89,7 @@ function timeProfilesChart(el, traces, xTitle, unit) {
   const data = traces.map((t, i) => ({
     type: 'scatter', mode: 'lines', x: t.x, y: t.y, name: t.name,
     line: { color: col(i), width: 2.2 },
-    hovertemplate: `%{x:.2f} ${unit} à %{y:.1f} m<extra>${t.name}</extra>`
+    hovertemplate: `%{x:.2f} ${unit} ${Obs.L ? Obs.L('at', 'à') : 'à'} %{y:.1f} m<extra>${t.name}</extra>`
   }));
   const xs = traces.flatMap(t => t.x.map(Number)).filter(Number.isFinite);
   const xaxis = { title: { text: xTitle } };
@@ -100,7 +100,7 @@ function timeProfilesChart(el, traces, xTitle, unit) {
   }
   // au-delà de 8 profils la légende prend trop de place : la date reste au survol
   Plotly.react(el, data, layout({ showlegend: n <= 8, legend: { orientation: 'h', x: 0, y: -0.32, yanchor: 'top', font: { size: 11 } }, margin: { l: 56, r: 12, t: 8, b: n <= 8 ? 96 : 48 },
-    xaxis, yaxis: { title: { text: 'Profondeur (m)' }, autorange: 'reversed' } }), OPTS);
+    xaxis, yaxis: { title: { text: Obs.L('Depth (m)', 'Profondeur (m)') }, autorange: 'reversed' } }), OPTS);
 }
 
 // Échantillons d'une campagne pour un composé : une barre par échantillon (null = non détecté)
@@ -113,7 +113,7 @@ function samplesChart(el, items, yTitle, unit) {
     marker: { color: items.map(i => i.main ? acc : base), opacity: items.map(i => i.doubtful ? .35 : i.main ? 1 : .8) },
     text: items.map(i => i.value == null ? (i.main ? '<b>n.d.</b>' : 'n.d.') : ''), textposition: 'outside', cliponaxis: false,
     textfont: { color: items.map(i => i.main ? acc : color('--mute')) },
-    customdata: items.map(i => i.value == null ? 'non détecté' : (+i.value.toPrecision(3)).toLocaleString('fr-CH') + ' ' + unit + (i.doubtful ? ' (douteuse)' : '')),
+    customdata: items.map(i => i.value == null ? Obs.L('not detected', 'non détecté') : (+i.value.toPrecision(3)).toLocaleString(Obs.loc()) + ' ' + unit + (i.doubtful ? Obs.L(' (doubtful)', ' (douteuse)') : '')),
     hovertemplate: '%{customdata}<extra>%{x}</extra>'
   }];
   Plotly.react(el, data, layout({ margin: { l: 56, r: 12, t: 16, b: 96 }, bargap: .25,

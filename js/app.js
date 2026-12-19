@@ -1,19 +1,30 @@
 // Sailowtech Observatory : pages Carte, Stations, Campagnes, Contribuer, Données, et une fiche par jeu de données.
 // Le site ne fait que lire les données publiées : les ajouts passent par GitHub (formulaire, demande d'ajout, validation).
 (function () {
-  const { CONFIG, createBackend, issueUrl, repoUrl, readTable, runChecks, zoneOf, createMap, point, line, profileChart, seriesChart, stationChart, resizeCharts } = Obs;
+  const { CONFIG, createBackend, issueUrl, repoUrl, readTable, runChecks, zoneOf, createMap, point, line, profileChart, seriesChart, stationChart, resizeCharts, L, loc, zoneName } = Obs;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TZ = 'Europe/Zurich';
-const fDate = t => new Date(t).toLocaleDateString('fr-CH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ });
-const fDT = t => new Date(t).toLocaleString('fr-CH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: TZ });
-const n0 = v => Math.round(v).toLocaleString('fr-CH');
-const n1 = v => (+(+v).toFixed(1)).toLocaleString('fr-CH');
-const n2 = v => (+(+v).toFixed(2)).toLocaleString('fr-CH');
+const fDate = t => new Date(t).toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ });
+const fDT = t => new Date(t).toLocaleString(loc(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: TZ });
+const n0 = v => Math.round(v).toLocaleString(loc());
+const n1 = v => (+(+v).toFixed(1)).toLocaleString(loc());
+const n2 = v => (+(+v).toFixed(2)).toLocaleString(loc());
+const pl = (n, en, fr) => `${n} ${L(en, fr)}${n > 1 ? 's' : ''}`;   // « 3 profiles », « 3 profils »
 const key = (lat, lon) => (+lat).toFixed(5) + ',' + (+lon).toFixed(5);
-const KIND = { profile: 'Profils verticaux', track: 'Trajet', fixed: 'Station fixe', sample: 'Échantillons' };
-const MATRIX = { sediment: 'sédiments', plankton: 'plancton' };
-const STATUS = { validated: 'Validé', pending: 'En attente', rejected: 'Rejeté' };
+// Libellés qui dépendent de la langue : recalculés à chaque changement (texts())
+let KIND, MATRIX, STATUS, PERIODS, FLAG, BUCKET, TABS;
+function texts() {
+  KIND = L({ profile: 'Vertical profiles', track: 'Track', fixed: 'Fixed station', sample: 'Samples' },
+    { profile: 'Profils verticaux', track: 'Trajet', fixed: 'Station fixe', sample: 'Échantillons' });
+  MATRIX = L({ sediment: 'sediment', plankton: 'plankton' }, { sediment: 'sédiments', plankton: 'plancton' });
+  STATUS = L({ validated: 'Validated', pending: 'Pending', rejected: 'Rejected' }, { validated: 'Validé', pending: 'En attente', rejected: 'Rejeté' });
+  PERIODS = { '24h': [L('24 hours', '24 heures'), 864e5], '7j': [L('7 days', '7 jours'), 7 * 864e5], '30j': [L('30 days', '30 jours'), 30 * 864e5], '1an': [L('1 year', '1 an'), 365 * 864e5] };
+  FLAG = L({ 1: 'good', 3: 'doubtful', 4: 'bad' }, { 1: 'bonne', 3: 'douteuse', 4: 'mauvaise' });
+  BUCKET = L({ 3600: 'hourly means', 86400: 'daily means' }, { 3600: 'moyennes horaires', 86400: 'moyennes journalières' });
+  TABS = [['graphique', L('Chart', 'Graphique')], ['donnees', L('Data', 'Données')], ['telecharger', L('Download', 'Télécharger')], ['reproduire', L('Reproduce', 'Reproduire')], ['infos', L('Information', 'Informations')]];
+}
+texts();
 const ICON = { ok: '✓', info: 'i', warn: '!', err: '✕' };
 const badge = s => `<span class="badge b-${s}">${STATUS[s]}</span>`;
 
@@ -38,10 +49,10 @@ const posOf = st => {                       // station mobile : dernière positi
 };
 function fAgo(t) {
   const s = (Date.now() - Date.parse(t)) / 1000;
-  if (s < 90) return 'à l’instant';
-  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
-  if (s < 86400 * 1.5) return `il y a ${Math.round(s / 3600)} h`;
-  return `il y a ${Math.round(s / 86400)} jours`;
+  if (s < 90) return L('just now', 'à l’instant');
+  if (s < 3600) return L(`${Math.round(s / 60)} min ago`, `il y a ${Math.round(s / 60)} min`);
+  if (s < 86400 * 1.5) return L(`${Math.round(s / 3600)} h ago`, `il y a ${Math.round(s / 3600)} h`);
+  return L(`${Math.round(s / 86400)} days ago`, `il y a ${Math.round(s / 86400)} jours`);
 }
 const startOf = cid => stOf(cid).reduce((a, s) => !a || s.t_start < a ? s.t_start : a, null);
 
@@ -76,7 +87,7 @@ function selInSpan() {
 function renderSpanSelect() {
   const f = $('#f-span'); if (!f) return;
   const years = [...new Set(S.stations.map(p => (p.t_start || '').slice(0, 4)).filter(Boolean))].sort().reverse();
-  f.innerHTML = `<option value="all">Toute la période</option><option value="12m">12 derniers mois</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}`;
+  f.innerHTML = `<option value="all">${L('All time', 'Toute la période')}</option><option value="12m">${L('Last 12 months', '12 derniers mois')}</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}`;
   f.value = [...f.options].some(o => o.value === S.span) ? S.span : 'all';
   S.span = f.value;
 }
@@ -93,20 +104,20 @@ function toast(t) {
   const e = $('#toast'); e.textContent = t; e.classList.add('on');
   clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 3000);
 }
-const fail = (e, where) => { console.error(e); toast(`${where} : ${e.message || e}`); };
+const fail = (e, where) => { console.error(e); toast(`${where}${L(": ", " : ")}${e.message || e}`); };
 
 // ---------------------------------------------------------------- en-tête
 function renderHeader() {
   const val = pub(), n = val.reduce((a, c) => a + nOf(c.id), 0), live = S.perm.filter(isLive).length;
-  $('#kpis').innerHTML = `<div class="kpi"><b>${val.length}</b><span>campagnes validées</span></div>
-    <div class="kpi"><b>${n0(n)}</b><span>mesures ouvertes</span></div>
-    <div class="kpi"><b>${live}</b><span>station${live > 1 ? 's' : ''} active${live > 1 ? 's' : ''}</span></div>`;
+  $('#kpis').innerHTML = `<div class="kpi"><b>${val.length}</b><span>${L('validated campaigns', 'campagnes validées')}</span></div>
+    <div class="kpi"><b>${n0(n)}</b><span>${L('open measurements', 'mesures ouvertes')}</span></div>
+    <div class="kpi"><b>${live}</b><span>${L(`active station${live > 1 ? 's' : ''}`, `station${live > 1 ? 's' : ''} active${live > 1 ? 's' : ''}`)}</span></div>`;
 }
 
 // ---------------------------------------------------------------- carte
 function renderCampSelect() {
   const f = $('#f-camp'), cur = f.value;
-  f.innerHTML = '<option value="all">Vue d’ensemble</option>' + pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''))
+  f.innerHTML = `<option value="all">${L('Overview', 'Vue d’ensemble')}</option>` + pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''))
     .map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   f.value = [...f.options].some(o => o.value === cur) ? cur : 'all';
 }
@@ -156,7 +167,7 @@ function renderMap(fit) {
     : [...byZone].find(([, g]) => g.items.some(isSel))?.[0];
   const siteOn = !zoneOn && selPt && grouped.has(selPt.properties.site) ? selPt.properties.site : null;
   S.map.setSites([
-    ...[...byZone].map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: z, lat: g.lat, lon: g.lon, grouped: true, count: g.items.length, hot: z === zoneOn })),
+    ...[...byZone].map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: zoneName(z), lat: g.lat, lon: g.lon, grouped: true, count: g.items.length, hot: z === zoneOn })),
     ...[...bySite].filter(([id]) => { const s = siteById(id); return !byZone.has(zoneAt(s.lon, s.lat)); }).map(([id, l]) => {
       const s = siteById(id);
       return { ...s, grouped: grouped.has(id), count: l.length, labelDy: S.map.pxOf(s.lat, s.lon, s.radius_m), hot: id === siteOn };
@@ -177,10 +188,10 @@ function legend(range) {
   const el = S.view === 'fiche' ? $('#flegend') : $('#legend');
   if (!el) return;
   el.innerHTML = range?.station
-    ? `<span>Courbe : mesures valables. Points orange : douteuses. Croix rouges : mauvaises, écartées.</span>`
+    ? `<span>${L('Line: valid measurements. Orange dots: doubtful. Red crosses: bad, set aside.', 'Courbe : mesures valables. Points orange : douteuses. Croix rouges : mauvaises, écartées.')}</span>`
     : range
     ? `<span>${esc(range.label)}</span><span>${n2(range.min)}</span><span class="grad" aria-hidden="true"></span><span>${n2(range.max)} ${esc(range.unit)}</span>`
-    : `<span>Cliquez sur un point pour voir ses mesures.</span>`;
+    : `<span>${L('Click a point to see its measurements.', 'Cliquez sur un point pour voir ses mesures.')}</span>`;
 }
 // Change le profil affiché depuis la barre au-dessus du graphique (et le suit sur la carte)
 function pickProfile(k) {
@@ -215,7 +226,7 @@ const descHtml = t => descParts(t).map(p => `<div class="dpart">${p.title ? `<h4
 const descShort = t => { const b = descParts(t)[0]?.body || ''; return b.length > 180 ? b.slice(0, 177).replace(/\s+\S*$/, '') + '…' : b; };
 
 // Avertissement sous le graphique quand toutes les valeurs affichées sont marquées douteuses
-const doubtNote = label => `<p class="doubt" role="note">Valeurs douteuses : toutes les mesures de ${esc(label.toLowerCase())} de cette campagne sont marquées douteuses. Les raisons sont dans la description.</p>`;
+const doubtNote = label => `<p class="doubt" role="note">${L(`Doubtful values: all ${esc(label.toLowerCase())} measurements of this campaign are flagged as doubtful. The reasons are in the description.`, `Valeurs douteuses : toutes les mesures de ${esc(label.toLowerCase())} de cette campagne sont marquées douteuses. Les raisons sont dans la description.`)}</p>`;
 
 // Profils d'une campagne : même position, mais séparés s'il y a plus de 5 min sans mesure
 // (plusieurs descentes au même endroit). Renvoie r => identifiant « position|numéro ».
@@ -267,35 +278,36 @@ function siteVisits(id) {
   return [...by].map(([cid, l]) => ({ c: camp(cid), pos: l.sort((a, b) => a.t_start < b.t_start ? -1 : 1), t: l.reduce((a, p) => !a || p.t_start < a ? p.t_start : a, null) }))
     .sort((a, b) => a.t < b.t ? 1 : -1);
 }
+const ptsTxt = n => L(`${n} measurement point${n > 1 ? 's' : ''}`, `${n} point${n > 1 ? 's' : ''} de mesure`);
 function renderSitePanel() {
   const s = siteById(S.sel.id), v = siteVisits(s.id), n = v.reduce((a, x) => a + x.pos.length, 0);
   panelEl().innerHTML = `<h2>${esc(s.name)}</h2>
-    <p>Lieu suivi · ${n} point${n > 1 ? 's' : ''} de mesure · ${v.length} sortie${v.length > 1 ? 's' : ''}</p>
+    <p>${L('Monitored site', 'Lieu suivi')} · ${ptsTxt(n)} · ${pl(v.length, 'outing', 'sortie')}</p>
     ${s.description ? `<p class="note">${esc(s.description)}</p>` : ''}
-    <h3 class="h4">Sorties ici</h3>
-    <p class="note">Choisissez une sortie pour voir ses profils.</p>
-    <ul class="visits">${v.map(x => `<li><button data-openat="${esc(x.c.id)}|${x.pos[0].lat}|${x.pos[0].lon}" title="Voir les profils de cette sortie"><span><b>${esc(x.c.name)}</b><span class="note">${fDate(x.t)} · ${x.pos.length} point${x.pos.length > 1 ? 's' : ''} de mesure</span></span><span class="go">Voir les profils ›</span></button></li>`).join('') || '<li class="note">Aucune mesure ici pour l’instant.</li>'}</ul>
-    <div class="row"><a class="btn" href="#lieu/${encodeURIComponent(s.id)}">Tout ce qui a été mesuré ici</a></div>`;
+    <h3 class="h4">${L('Outings here', 'Sorties ici')}</h3>
+    <p class="note">${L('Pick an outing to see its profiles.', 'Choisissez une sortie pour voir ses profils.')}</p>
+    <ul class="visits">${v.map(x => `<li><button data-openat="${esc(x.c.id)}|${x.pos[0].lat}|${x.pos[0].lon}" title="${L('See the profiles of this outing', 'Voir les profils de cette sortie')}"><span><b>${esc(x.c.name)}</b><span class="note">${fDate(x.t)} · ${ptsTxt(x.pos.length)}</span></span><span class="go">${L('See the profiles ›', 'Voir les profils ›')}</span></button></li>`).join('') || `<li class="note">${L('No measurements here yet.', 'Aucune mesure ici pour l’instant.')}</li>`}</ul>
+    <div class="row"><a class="btn" href="#lieu/${encodeURIComponent(s.id)}">${L('Everything measured here', 'Tout ce qui a été mesuré ici')}</a></div>`;
 }
 
 // #lieu/<id> : tout ce qui a été mesuré à un lieu, avec les profils superposés au fil du temps
 let siteKey = null;
 async function renderSitePage() {
   const id = decodeURIComponent(location.hash.slice(1).split('/')[1] || ''), s = siteById(id), root = $('#v-lieu');
-  if (!s) { siteKey = null; root.innerHTML = `<p class="crumb"><a href="#carte">Carte</a> / Lieu</p><h2>Lieu introuvable</h2>`; return; }
+  if (!s) { siteKey = null; root.innerHTML = `<p class="crumb"><a href="#carte">${L('Map', 'Carte')}</a> / ${L('Site', 'Lieu')}</p><h2>${L('Site not found', 'Lieu introuvable')}</h2>`; return; }
   const v = siteVisits(id), all = v.flatMap(x => x.pos.map(p => ({ ...p, c: x.c })));
   if (siteKey !== id) {
     siteKey = id;
     const t0 = all.reduce((a, p) => !a || p.t_start < a ? p.t_start : a, null), t1 = all.reduce((a, p) => !a || p.t_start > a ? p.t_start : a, null);
-    root.innerHTML = `<p class="crumb"><a href="#carte">Carte</a> / Lieu</p>
-      <div class="fhead"><h2>${esc(s.name)}</h2><p>Lieu suivi · ${all.length} point${all.length > 1 ? 's' : ''} de mesure · ${v.length} sortie${v.length > 1 ? 's' : ''}${t0 ? ` · ${fDate(t0) === fDate(t1) ? fDate(t0) : `du ${fDate(t0)} au ${fDate(t1)}`}` : ''}</p></div>
+    root.innerHTML = `<p class="crumb"><a href="#carte">${L('Map', 'Carte')}</a> / ${L('Site', 'Lieu')}</p>
+      <div class="fhead"><h2>${esc(s.name)}</h2><p>${L('Monitored site', 'Lieu suivi')} · ${ptsTxt(all.length)} · ${pl(v.length, 'outing', 'sortie')}${t0 ? ` · ${fDate(t0) === fDate(t1) ? fDate(t0) : L(`from ${fDate(t0)} to ${fDate(t1)}`, `du ${fDate(t0)} au ${fDate(t1)}`)}` : ''}</p></div>
       ${s.description ? `<p class="lead">${esc(s.description)}</p>` : ''}
-      <div class="mapgrid"><div><div id="lmap" class="map small"></div><p class="note">Centre ${n2(s.lat)} N, ${n2(s.lon)} E · rayon ${n0(s.radius_m)} m : toute mesure faite dans ce cercle est rattachée au lieu.</p></div>
-        <aside class="panel"><h3 class="h4">Profils au fil du temps</h3><div class="seg" role="group" aria-label="Variable" id="lvars"></div><div id="lchart" class="chart"></div><p class="note caption" id="lcap"></p></aside></div>
-      <h3>Toutes les mesures</h3>
-      <div class="scroll"><table><thead><tr><th>Début</th><th>Campagne</th><th>Profondeur max</th><th></th></tr></thead><tbody>
+      <div class="mapgrid"><div><div id="lmap" class="map small"></div><p class="note">${L(`Centre ${n2(s.lat)} N, ${n2(s.lon)} E · radius ${n0(s.radius_m)} m: any measurement taken inside this circle belongs to the site.`, `Centre ${n2(s.lat)} N, ${n2(s.lon)} E · rayon ${n0(s.radius_m)} m : toute mesure faite dans ce cercle est rattachée au lieu.`)}</p></div>
+        <aside class="panel"><h3 class="h4">${L('Profiles over time', 'Profils au fil du temps')}</h3><div class="seg" role="group" aria-label="Variable" id="lvars"></div><div id="lchart" class="chart"></div><p class="note caption" id="lcap"></p></aside></div>
+      <h3>${L('All measurements', 'Toutes les mesures')}</h3>
+      <div class="scroll"><table><thead><tr><th>${L('Start', 'Début')}</th><th>${L('Campaign', 'Campagne')}</th><th>${L('Max depth', 'Profondeur max')}</th><th></th></tr></thead><tbody>
       ${all.sort((a, b) => a.t_start < b.t_start ? 1 : -1).map(p => `<tr><td>${fDT(p.t_start)}</td><td>${esc(p.c.name)}</td><td>${p.max_depth != null ? n1(p.max_depth) + ' m' : '–'}</td>
-        <td><div class="row"><button data-openat="${esc(p.c.id)}|${p.lat}|${p.lon}">Carte</button><a class="btn" href="${ficheHash({ kind: 'campaign', id: p.c.id })}">Fiche</a></div></td></tr>`).join('')}</tbody></table></div>`;
+        <td><div class="row"><button data-openat="${esc(p.c.id)}|${p.lat}|${p.lon}">${L('Map', 'Carte')}</button><a class="btn" href="${ficheHash({ kind: 'campaign', id: p.c.id })}">${L('Details', 'Fiche')}</a></div></td></tr>`).join('')}</tbody></table></div>`;
     document.title = `${s.name} – Sailowtech Observatory`;
     S.lmap = createMap($('#lmap'), CONFIG, x => { if (x.cid) openCampaign(x.cid, x); });
     S.lmap.setData({ points: all.map(p => point(p.lon, p.lat, { cid: p.c.id, kind: p.c.kind, lat: p.lat, lon: p.lon })), lines: [] });
@@ -311,7 +323,7 @@ async function renderSiteChart(s, v) {
   const R = (await Promise.all(v.filter(x => x.c.kind === 'profile').map(x => rows(x.c.id)))).flat()
     .filter(r => r.depth_m != null && r.quality_flag !== 4 && distM(+r.lat, +r.lon, s.lat, s.lon) <= s.radius_m);
   const vars = [...new Set(R.map(r => r.variable))].filter(x => S.cat[x]);
-  if (!vars.length) { el.innerHTML = '<p class="note">Pas encore de profil à ce lieu.</p>'; $('#lvars').innerHTML = ''; return; }
+  if (!vars.length) { el.innerHTML = `<p class="note">${L('No profile at this site yet.', 'Pas encore de profil à ce lieu.')}</p>`; $('#lvars').innerHTML = ''; return; }
   if (!vars.includes(S.lv)) S.lv = vars.includes('temperature') ? 'temperature' : vars[0];
   $('#lvars').innerHTML = vars.map(x => `<button data-lv="${esc(x)}" aria-pressed="${x === S.lv}">${esc(S.cat[x].label)}</button>`).join('');
   const V = S.cat[S.lv], sel = R.filter(r => r.variable === S.lv), cast = castsOf(sel);
@@ -323,10 +335,15 @@ async function renderSiteChart(s, v) {
     return { name: fDT(t), t, x: b.v, y: b.z, doubtful: b.doubtful };
   }).filter(x => x.x.length).sort((a, b) => a.t < b.t ? -1 : 1);
   Obs.timeProfilesChart(el, traces, `${V.label} (${V.unit})`, V.unit);
-  $('#lcap').textContent = `${traces.length} profil${traces.length > 1 ? 's' : ''}, du plus ancien (clair) au plus récent (foncé). Médiane par tranche de ${n2(step)} m${traces.some(x => x.doubtful) ? ' ; certains profils n’ont que des mesures douteuses' : ', mesures douteuses exclues'}.`;
+  $('#lcap').textContent = L(`${pl(traces.length, 'profile', 'profile')}, from oldest (light) to most recent (dark). Median per ${n2(step)} m layer${traces.some(x => x.doubtful) ? '; some profiles only have doubtful measurements' : ', doubtful measurements excluded'}.`,
+    `${pl(traces.length, 'profil', 'profil')}, du plus ancien (clair) au plus récent (foncé). Médiane par tranche de ${n2(step)} m${traces.some(x => x.doubtful) ? ' ; certains profils n’ont que des mesures douteuses' : ', mesures douteuses exclues'}.`);
 }
 
 let panelTok = 0;
+const liveBadge = () => `<span class="badge b-live">${L('Active', 'Active')}</span>`;
+// Boutons communs aux panneaux de campagne (fiche, CSV, citer, signaler) et bloc « À propos »
+const campButtons = c => `<div class="row">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">${L('Full details', 'Fiche complète')}</a>`}<button data-dl="${esc(c.id)}">${L('Download CSV', 'Télécharger le CSV')}</button><button data-cite="${esc(c.id)}">${L('Cite', 'Citer')}</button><button data-report="campaign:${esc(c.id)}">${L('Report a problem', 'Signaler un problème')}</button></div>`;
+const campAbout = c => c.description ? `<details class="about" open><summary>${L('About this campaign', 'À propos de cette campagne')}</summary>${descHtml(c.description)}<p class="note">${L('Licence', 'Licence')} ${esc(c.license)}.</p></details>` : `<p class="note">${L('Licence', 'Licence')} ${esc(c.license)}.</p>`;
 async function renderPanel() {
   const tok = ++panelTok, p = panelEl();
   if (!p) return;
@@ -337,14 +354,14 @@ async function renderPanel() {
   if (!c) {
     const latest = pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || '')).slice(0, 6);
     const sts = S.perm.filter(s => posOf(s));
-    p.innerHTML = `${sts.length ? `<h2>Stations</h2><ul class="latest">${sts.map(s => `<li><button data-station="${esc(s.id)}"><b>${esc(s.name)} ${isLive(s) ? '<span class="badge b-live">Active</span>' : ''}</b><span class="note">${tilesLine(s.id)}</span></button></li>`).join('')}</ul>` : ''}
-      <h2${sts.length ? ' class="gap"' : ''}>Dernières campagnes</h2>
-      <ul class="latest">${latest.map(c => `<li><button data-open="${esc(c.id)}"><b>${esc(c.name)}</b><span class="note">${KIND[c.kind]}, ${startOf(c.id) ? fDate(startOf(c.id)) : ''}, ${esc(c.organization)}</span></button></li>`).join('') || '<li>Aucune campagne validée pour l’instant.</li>'}</ul>`;
+    p.innerHTML = `${sts.length ? `<h2>Stations</h2><ul class="latest">${sts.map(s => `<li><button data-station="${esc(s.id)}"><b>${esc(s.name)} ${isLive(s) ? liveBadge() : ''}</b><span class="note">${tilesLine(s.id)}</span></button></li>`).join('')}</ul>` : ''}
+      <h2${sts.length ? ' class="gap"' : ''}>${L('Latest campaigns', 'Dernières campagnes')}</h2>
+      <ul class="latest">${latest.map(c => `<li><button data-open="${esc(c.id)}"><b>${esc(c.name)}</b><span class="note">${KIND[c.kind]}, ${startOf(c.id) ? fDate(startOf(c.id)) : ''}, ${esc(c.organization)}</span></button></li>`).join('') || `<li>${L('No validated campaign yet.', 'Aucune campagne validée pour l’instant.')}</li>`}</ul>`;
     return;
   }
-  if (!S.cache.has(c.id)) p.innerHTML = '<p class="note">Chargement des mesures…</p>';
+  if (!S.cache.has(c.id)) p.innerHTML = `<p class="note">${L('Loading measurements…', 'Chargement des mesures…')}</p>`;
   let R;
-  try { R = await rows(c.id); } catch (e) { p.innerHTML = `<p>Impossible de charger les mesures : ${esc(e.message)}</p>`; return; }
+  try { R = await rows(c.id); } catch (e) { p.innerHTML = `<p>${L('Could not load the measurements: ', 'Impossible de charger les mesures : ')}${esc(e.message)}</p>`; return; }
   if (tok !== panelTok) return;
   R = R.filter(r => r.quality_flag !== 4);
   if (c.kind === 'sample') return renderSamplePanel(c, R, p);
@@ -370,28 +387,28 @@ async function renderPanel() {
   const f = here[0] || {};
 
   p.innerHTML = `<h2>${esc(c.name)}</h2>
-    <p>${KIND[c.kind]}${c.kind === 'profile' && nSt > 1 ? `, profil ${stationIdx + 1} sur ${nSt}` : ''} ${badge(c.status)}</p>
+    <p>${KIND[c.kind]}${c.kind === 'profile' && nSt > 1 ? L(`, profile ${stationIdx + 1} of ${nSt}`, `, profil ${stationIdx + 1} sur ${nSt}`) : ''} ${badge(c.status)}</p>
     <div class="meta">
-      <div><span>${c.kind === 'profile' ? 'Date' : 'Période'}</span><b>${times.length ? fDT(times[0]) + (c.kind === 'profile' ? '' : ' – ' + fDT(times.at(-1))) : '–'}</b></div>
+      <div><span>${c.kind === 'profile' ? 'Date' : L('Period', 'Période')}</span><b>${times.length ? fDT(times[0]) + (c.kind === 'profile' ? '' : ' – ' + fDT(times.at(-1))) : '–'}</b></div>
       ${c.kind !== 'track' ? `<div><span>Position</span><b>${(+f.lat).toFixed(3)} N, ${(+f.lon).toFixed(3)} E</b></div>` : ''}
-      ${depths.length ? `<div><span>Profondeur max</span><b>${n2(Math.max(...depths))} m</b></div>` : ''}
+      ${depths.length ? `<div><span>${L('Max depth', 'Profondeur max')}</span><b>${n2(Math.max(...depths))} m</b></div>` : ''}
       <div><span>Organisation</span><b>${esc(c.organization)}</b></div>
-      ${siteOf(f.lat, f.lon) ? `<div><span>Lieu suivi</span><b><a href="#lieu/${encodeURIComponent(siteOf(f.lat, f.lon).id)}">${esc(siteOf(f.lat, f.lon).name)}</a></b></div>` : ''}
+      ${siteOf(f.lat, f.lon) ? `<div><span>${L('Monitored site', 'Lieu suivi')}</span><b><a href="#lieu/${encodeURIComponent(siteOf(f.lat, f.lon).id)}">${esc(siteOf(f.lat, f.lon).name)}</a></b></div>` : ''}
       <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number ? ` (${esc(c.serial_number)})` : ''}</b></div>
-      ${c.route?.length ? `<div><span>Route du bateau</span><b>trait plein : trace GPS${c.route.some(l => l.approx) ? ' ; pointillés : reconstruite d’après les escales' : ''}</b></div>` : ''}
-      <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div>
+      ${c.route?.length ? `<div><span>${L('Boat route', 'Route du bateau')}</span><b>${L('solid line: GPS track', 'trait plein : trace GPS')}${c.route.some(l => l.approx) ? L('; dotted: rebuilt from the ports of call', ' ; pointillés : reconstruite d’après les escales') : ''}</b></div>` : ''}
+      <div><span>${L('Calibration', 'Étalonnage')}</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : L('not given', 'non indiqué')}</b></div>
     </div>
-    ${nSt > 1 ? `<div class="pbar" role="group" aria-label="Profil affiché">
-      <button data-pstep="-1" aria-label="Profil précédent" ${stationIdx ? '' : 'disabled'}>‹</button>
-      <select id="psel" aria-label="Choisir le profil">${profs.map((x, i) => `<option value="${esc(x.k)}"${i === stationIdx ? ' selected' : ''}>Profil ${i + 1} sur ${nSt} · ${esc(fDT(x.t))}</option>`).join('')}</select>
-      <button data-pstep="1" aria-label="Profil suivant" ${stationIdx < nSt - 1 ? '' : 'disabled'}>›</button>
+    ${nSt > 1 ? `<div class="pbar" role="group" aria-label="${L('Profile shown', 'Profil affiché')}">
+      <button data-pstep="-1" aria-label="${L('Previous profile', 'Profil précédent')}" ${stationIdx ? '' : 'disabled'}>‹</button>
+      <select id="psel" aria-label="${L('Choose the profile', 'Choisir le profil')}">${profs.map((x, i) => `<option value="${esc(x.k)}"${i === stationIdx ? ' selected' : ''}>${L(`Profile ${i + 1} of ${nSt}`, `Profil ${i + 1} sur ${nSt}`)} · ${esc(fDT(x.t))}</option>`).join('')}</select>
+      <button data-pstep="1" aria-label="${L('Next profile', 'Profil suivant')}" ${stationIdx < nSt - 1 ? '' : 'disabled'}>›</button>
     </div>` : ''}
     <div class="seg" role="group" aria-label="Variable">${vars.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
     <div id="pchart" class="chart"></div>
     <p class="insight" id="insight"></p>
     <p class="note caption" id="pcap"></p>
-    <div class="row">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">Fiche complète</a>`}<button data-dl="${esc(c.id)}">Télécharger le CSV</button><button data-cite="${esc(c.id)}">Citer</button><button data-report="campaign:${esc(c.id)}">Signaler un problème</button></div>
-    ${c.description ? `<details class="about" open><summary>À propos de cette campagne</summary>${descHtml(c.description)}<p class="note">Licence ${esc(c.license)}.</p></details>` : `<p class="note">Licence ${esc(c.license)}.</p>`}`;
+    ${campButtons(c)}
+    ${campAbout(c)}`;
 
   const sel = here.filter(r => r.variable === S.pv);
   const vals = sel.map(r => +r.value);
@@ -420,18 +437,21 @@ async function renderPanel() {
         if (!best || g > best.g) best = { g, z: (m[i].depth_m + m[i - 1].depth_m) / 2 };
       }
     }
-    ins.textContent = !m.length ? 'Aucune mesure valable pour ce profil.'
+    ins.textContent = !m.length ? L('No valid measurement for this profile.', 'Aucune mesure valable pour ce profil.')
       : best && best.g > .3 && m[0].value - m.at(-1).value > 1
-      ? `Thermocline vers ${n0(best.z)} m : l’eau passe de ${n2(m[0].value)} °C en surface à ${n2(m.at(-1).value)} °C au fond.`
-      : `${V.label} : ${n2(m[0].value)} ${V.unit} à ${n2(m[0].depth_m)} m, ${n2(m.at(-1).value)} ${V.unit} à ${n2(m.at(-1).depth_m)} m.${S.pv === 'temperature' ? ' Pas de thermocline marquée.' : ''}`;
+      ? L(`Thermocline around ${n0(best.z)} m: the water goes from ${n2(m[0].value)} °C at the surface to ${n2(m.at(-1).value)} °C at the bottom.`, `Thermocline vers ${n0(best.z)} m : l’eau passe de ${n2(m[0].value)} °C en surface à ${n2(m.at(-1).value)} °C au fond.`)
+      : L(`${V.label}: ${n2(m[0].value)} ${V.unit} at ${n2(m[0].depth_m)} m, ${n2(m.at(-1).value)} ${V.unit} at ${n2(m.at(-1).depth_m)} m.${S.pv === 'temperature' ? ' No marked thermocline.' : ''}`,
+          `${V.label} : ${n2(m[0].value)} ${V.unit} à ${n2(m[0].depth_m)} m, ${n2(m.at(-1).value)} ${V.unit} à ${n2(m.at(-1).depth_m)} m.${S.pv === 'temperature' ? ' Pas de thermocline marquée.' : ''}`);
     if (doubtful) el.insertAdjacentHTML('afterend', doubtNote(V.label));
-    $('#pcap').textContent = `${nSt > 1 ? `En orange, ce profil ; en gris, ${nSt === 2 ? 'l’autre' : `les ${nSt - 1} autres`}. ` : ''}Médiane par tranche de ${n2(step)} m${doubtful ? '' : ', mesures douteuses exclues'}.`;
+    $('#pcap').textContent = L(`${nSt > 1 ? `In orange, this profile; in grey, ${nSt === 2 ? 'the other one' : `the ${nSt - 1} others`}. ` : ''}Median per ${n2(step)} m layer${doubtful ? '' : ', doubtful measurements excluded'}.`,
+      `${nSt > 1 ? `En orange, ce profil ; en gris, ${nSt === 2 ? 'l’autre' : `les ${nSt - 1} autres`}. ` : ''}Médiane par tranche de ${n2(step)} m${doubtful ? '' : ', mesures douteuses exclues'}.`);
   } else {
     const s = sel.slice().sort((a, b) => a.time < b.time ? -1 : 1);
     seriesChart(el, [{ name: V.label, x: s.map(r => r.time), y: s.map(r => r.value) }], `${V.label} (${V.unit})`, V.unit);
     if (s.length && s.every(r => +r.quality_flag >= 3)) el.insertAdjacentHTML('afterend', doubtNote(V.label));
     const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
-    ins.textContent = vals.length ? `${V.label} : moyenne ${n2(mean)} ${V.unit}, de ${n2(Math.min(...vals))} à ${n2(Math.max(...vals))} ${V.unit} (${n0(vals.length)} mesures).` : 'Aucune mesure pour cette variable.';
+    ins.textContent = vals.length ? L(`${V.label}: mean ${n2(mean)} ${V.unit}, from ${n2(Math.min(...vals))} to ${n2(Math.max(...vals))} ${V.unit} (${n0(vals.length)} measurements).`, `${V.label} : moyenne ${n2(mean)} ${V.unit}, de ${n2(Math.min(...vals))} à ${n2(Math.max(...vals))} ${V.unit} (${n0(vals.length)} mesures).`)
+      : L('No measurement for this variable.', 'Aucune mesure pour cette variable.');
   }
   if (c.kind === 'track') {
     const lo = Math.min(...vals), hi = Math.max(...vals);
@@ -460,45 +480,42 @@ function renderSamplePanel(c, R, p) {
   const dup = list.filter(s => s !== cur && s.time_utc === cur.time_utc && key(s.lat, s.lon) === key(cur.lat, cur.lon));
   const site = siteOf(cur.lat, cur.lon);
   p.innerHTML = `<h2>${esc(c.name)}</h2>
-    <p>${KIND.sample}${c.matrix ? ` de ${MATRIX[c.matrix] || esc(c.matrix)}` : ''}, échantillon ${idx + 1} sur ${n} ${badge(c.status)}</p>
+    <p>${L(`${c.matrix ? (MATRIX[c.matrix] || esc(c.matrix)) + ' samples' : 'Samples'}, sample ${idx + 1} of ${n}`, `${KIND.sample}${c.matrix ? ` de ${MATRIX[c.matrix] || esc(c.matrix)}` : ''}, échantillon ${idx + 1} sur ${n}`)} ${badge(c.status)}</p>
     <div class="meta">
-      <div><span>Échantillon</span><b>${esc(cur.id)}${cur.site ? ` · ${esc(cur.site)}` : ''}${dup.length ? ` <span class="note">(duplicat : ${dup.map(d => esc(d.id)).join(', ')})</span>` : ''}</b></div>
+      <div><span>${L('Sample', 'Échantillon')}</span><b>${esc(cur.id)}${cur.site ? ` · ${esc(cur.site)}` : ''}${dup.length ? ` <span class="note">(${L('duplicate: ', 'duplicat : ')}${dup.map(d => esc(d.id)).join(', ')})</span>` : ''}</b></div>
       <div><span>Date</span><b>${fDT(cur.time_utc)}</b></div>
       <div><span>Position</span><b>${(+cur.lat).toFixed(4)} N, ${(+cur.lon).toFixed(4)} E</b></div>
-      ${cur.water_depth_m != null ? `<div><span>${c.matrix === 'plankton' ? 'Profondeur du fond' : 'Profondeur d’eau'}</span><b>${n1(cur.water_depth_m)} m</b></div>` : ''}
-      ${cur.water_temperature_c != null ? `<div><span>Eau</span><b>${n1(cur.water_temperature_c)} °C</b></div>` : ''}
-      ${cur.mass_g != null ? `<div><span>Masse analysée</span><b>${n2(cur.mass_g)} g</b></div>` : ''}
-      ${site ? `<div><span>Lieu suivi</span><b><a href="#lieu/${encodeURIComponent(site.id)}">${esc(site.name)}</a></b></div>` : ''}
-      <div><span>Analyse</span><b>${esc(c.instrument)}</b></div>
+      ${cur.water_depth_m != null ? `<div><span>${c.matrix === 'plankton' ? L('Bottom depth', 'Profondeur du fond') : L('Water depth', 'Profondeur d’eau')}</span><b>${n1(cur.water_depth_m)} m</b></div>` : ''}
+      ${cur.water_temperature_c != null ? `<div><span>${L('Water', 'Eau')}</span><b>${n1(cur.water_temperature_c)} °C</b></div>` : ''}
+      ${cur.mass_g != null ? `<div><span>${L('Mass analysed', 'Masse analysée')}</span><b>${n2(cur.mass_g)} g</b></div>` : ''}
+      ${site ? `<div><span>${L('Monitored site', 'Lieu suivi')}</span><b><a href="#lieu/${encodeURIComponent(site.id)}">${esc(site.name)}</a></b></div>` : ''}
+      <div><span>${L('Analysis', 'Analyse')}</span><b>${esc(c.instrument)}</b></div>
     </div>
-    ${cur.note ? `<p class="note">Note de terrain : ${esc(cur.note)}</p>` : ''}
-    ${n > 1 ? `<div class="pbar" role="group" aria-label="Échantillon affiché">
-      <button data-pstep="-1" aria-label="Échantillon précédent" ${idx ? '' : 'disabled'}>‹</button>
-      <select id="psel" aria-label="Choisir l’échantillon">${list.map((s, i) => `<option value="${esc(s.id)}"${i === idx ? ' selected' : ''}>${esc(s.id)}${s.site ? ' · ' + esc(s.site) : ''} · ${esc(fDate(s.time_utc))}</option>`).join('')}</select>
-      <button data-pstep="1" aria-label="Échantillon suivant" ${idx < n - 1 ? '' : 'disabled'}>›</button>
+    ${cur.note ? `<p class="note">${L('Field note: ', 'Note de terrain : ')}${esc(cur.note)}</p>` : ''}
+    ${n > 1 ? `<div class="pbar" role="group" aria-label="${L('Sample shown', 'Échantillon affiché')}">
+      <button data-pstep="-1" aria-label="${L('Previous sample', 'Échantillon précédent')}" ${idx ? '' : 'disabled'}>‹</button>
+      <select id="psel" aria-label="${L('Choose the sample', 'Choisir l’échantillon')}">${list.map((s, i) => `<option value="${esc(s.id)}"${i === idx ? ' selected' : ''}>${esc(s.id)}${s.site ? ' · ' + esc(s.site) : ''} · ${esc(fDate(s.time_utc))}</option>`).join('')}</select>
+      <button data-pstep="1" aria-label="${L('Next sample', 'Échantillon suivant')}" ${idx < n - 1 ? '' : 'disabled'}>›</button>
     </div>` : ''}
-    <h3 class="h4">Dans cet échantillon</h3>
-    ${found.length ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3 ? ' class="dim"' : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${x.r.quality_flag === 3 ? 'douteuse' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Aucun composé détecté.</p>'}
-    ${nd.length ? `<p class="note">Non détectés dans ${esc(cur.id)} (${nd.length}) : ${nd.map(x => esc(S.cat[x.v].label)).join(', ')}.</p>` : ''}
-    <h3 class="h4">Comparer les échantillons</h3>
-    <div class="seg" role="group" aria-label="Composé">${det.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
+    <h3 class="h4">${L('In this sample', 'Dans cet échantillon')}</h3>
+    ${found.length ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3 ? ' class="dim"' : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${x.r.quality_flag === 3 ? L('doubtful', 'douteuse') : ''}</td></tr>`).join('')}</tbody></table>` : `<p class="note">${L('No compound detected.', 'Aucun composé détecté.')}</p>`}
+    ${nd.length ? `<p class="note">${L(`Not detected in ${esc(cur.id)} (${nd.length}): `, `Non détectés dans ${esc(cur.id)} (${nd.length}) : `)}${nd.map(x => esc(S.cat[x.v].label)).join(', ')}.</p>` : ''}
+    <h3 class="h4">${L('Compare the samples', 'Comparer les échantillons')}</h3>
+    <div class="seg" role="group" aria-label="${L('Compound', 'Composé')}">${det.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
     <div id="pchart" class="chart"></div>
-    <p class="note caption">Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. Barres claires : valeurs douteuses. « n.d. » : non détecté.</p>
-    <div class="row">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">Fiche complète</a>`}<button data-dl="${esc(c.id)}">Télécharger le CSV</button><button data-cite="${esc(c.id)}">Citer</button><button data-report="campaign:${esc(c.id)}">Signaler un problème</button></div>
-    ${c.description ? `<details class="about" open><summary>À propos de cette campagne</summary>${descHtml(c.description)}<p class="note">Licence ${esc(c.license)}.</p></details>` : `<p class="note">Licence ${esc(c.license)}.</p>`}`;
+    <p class="note caption">${L(`All the samples of the campaign; in orange, ${esc(cur.id)}. Light bars: doubtful values. “n.d.”: not detected.`, `Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. Barres claires : valeurs douteuses. « n.d. » : non détecté.`)}</p>
+    ${campButtons(c)}
+    ${campAbout(c)}`;
   Obs.samplesChart($('#pchart'), list.map(s => { const r = val(s.id, S.pv); return { name: s.id + (s.site ? ' · ' + s.site : ''), value: r ? +r.value : null, doubtful: r?.quality_flag === 3, main: s === cur }; }), `${V.label} (${V.unit})`, V.unit);
 }
 // petites valeurs (ng/g) : 3 chiffres significatifs
-const n2s = v => v >= 10 ? n1(v) : (+(+v).toPrecision(3)).toLocaleString('fr-CH');
+const n2s = v => v >= 10 ? n1(v) : (+(+v).toPrecision(3)).toLocaleString(loc());
 
 // ---------------------------------------------------------------- stations en continu
-const PERIODS = { '24h': ['24 heures', 864e5], '7j': ['7 jours', 7 * 864e5], '30j': ['30 jours', 30 * 864e5], '1an': ['1 an', 365 * 864e5] };
-const FLAG = { 1: 'bonne', 3: 'douteuse', 4: 'mauvaise' };
-const flagN = (f, n) => FLAG[f] + (n > 1 ? 's' : '');
-const tilesLine = sid => latestOf(sid).filter(m => S.cat[m.variable]).map(m => `${esc(S.cat[m.variable].label)} ${n1(m.value)} ${esc(S.cat[m.variable].unit)}`).join(' ; ') || 'Pas encore de mesures';
+const flagN = (f, n) => FLAG[f] + (n > 1 ? L('', 's') : '');
+const tilesLine = sid => latestOf(sid).filter(m => S.cat[m.variable]).map(m => `${esc(S.cat[m.variable].label)} ${n1(m.value)} ${esc(S.cat[m.variable].unit)}`).join(' ; ') || L('No measurements yet', 'Pas encore de mesures');
 // Mesures brutes tant qu'il y en a moins de 2500 sur la période, sinon moyennes horaires, puis journalières
 const bucketFor = (st, ms) => [0, 3600, 86400].find(b => ms / 1000 / Math.max(b, st.interval_s) <= 2500) ?? 86400;
-const BUCKET = { 3600: 'moyennes horaires', 86400: 'moyennes journalières' };
 const varsOf = st => [...new Set(st.deployments.flatMap(d => d.variables))].filter(v => S.cat[v]);
 
 function openStation(sid) {
@@ -516,29 +533,29 @@ async function renderStationPanel(tok) {
   const V = S.cat[S.sv] || { label: '', unit: '' }, live = isLive(st), last = lastTime(st.id), pos = posOf(st);
   const [plabel, span] = PERIODS[S.period], t1 = new Date(Date.now() + 6e4).toISOString(), t0 = new Date(Date.now() - span).toISOString();
   const bucket = bucketFor(st, span);
-  if (p.dataset.sid !== st.id) p.innerHTML = '<p class="note">Chargement…</p>';
+  if (p.dataset.sid !== st.id) p.innerHTML = `<p class="note">${L('Loading…', 'Chargement…')}</p>`;
   p.dataset.sid = st.id;
   let R = [];
-  try { if (S.sv) R = await S.be.series(st.id, S.sv, t0, t1, bucket); } catch (e) { p.innerHTML = `<p>Impossible de charger la série : ${esc(e.message)}</p>`; return; }
+  try { if (S.sv) R = await S.be.series(st.id, S.sv, t0, t1, bucket); } catch (e) { p.innerHTML = `<p>${L('Could not load the series: ', 'Impossible de charger la série : ')}${esc(e.message)}</p>`; return; }
   if (tok !== panelTok) return;
 
   const tiles = latestOf(st.id).filter(m => S.cat[m.variable]).sort((a, b) => vars.indexOf(a.variable) - vars.indexOf(b.variable));
   p.innerHTML = `<h2>${esc(st.name)}</h2>
-    <p>${st.kind === 'mobile' ? 'Station mobile' : 'Station en continu'} ${live ? '<span class="badge b-live">Active</span>' : `<span class="badge b-rejected">${last ? 'Silencieuse' : 'Pas encore de mesures'}</span>`}
-    ${last ? `<span class="note">dernière mesure ${fAgo(last)}</span>` : ''}</p>
-    ${tiles.length ? `<div class="tiles" role="group" aria-label="Variable">${tiles.map(m => `<button data-sv="${esc(m.variable)}" aria-pressed="${m.variable === S.sv}"><span>${esc(S.cat[m.variable].label)}</span><b>${n1(m.value)} <small>${esc(S.cat[m.variable].unit)}</small></b>${m.quality_flag === 3 ? '<em>douteuse</em>' : ''}</button>`).join('')}</div>` : ''}
+    <p>${st.kind === 'mobile' ? L('Mobile station', 'Station mobile') : L('Continuous station', 'Station en continu')} ${live ? liveBadge() : `<span class="badge b-rejected">${last ? L('Silent', 'Silencieuse') : L('No measurements yet', 'Pas encore de mesures')}</span>`}
+    ${last ? `<span class="note">${L('last measurement', 'dernière mesure')} ${fAgo(last)}</span>` : ''}</p>
+    ${tiles.length ? `<div class="tiles" role="group" aria-label="Variable">${tiles.map(m => `<button data-sv="${esc(m.variable)}" aria-pressed="${m.variable === S.sv}"><span>${esc(S.cat[m.variable].label)}</span><b>${n1(m.value)} <small>${esc(S.cat[m.variable].unit)}</small></b>${m.quality_flag === 3 ? `<em>${L('doubtful', 'douteuse')}</em>` : ''}</button>`).join('')}</div>` : ''}
     ${vars.length ? `${tiles.length ? '' : `<div class="seg" role="group" aria-label="Variable">${vars.map(v => `<button data-sv="${esc(v)}" aria-pressed="${v === S.sv}">${esc(S.cat[v].label)}</button>`).join('')}</div>`}
-    <div class="seg" role="group" aria-label="Période">${Object.entries(PERIODS).map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`).join('')}</div>
-    <div id="pchart" class="chart"></div><p class="insight" id="insight"></p>` : '<p class="note">Aucun instrument déclaré dans la fiche de la station.</p>'}
+    <div class="seg" role="group" aria-label="${L('Period', 'Période')}">${Object.entries(PERIODS).map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`).join('')}</div>
+    <div id="pchart" class="chart"></div><p class="insight" id="insight"></p>` : `<p class="note">${L('No instrument declared in the station sheet.', 'Aucun instrument déclaré dans la fiche de la station.')}</p>`}
     <div class="meta">
-      ${pos ? `<div><span>Position${st.kind === 'mobile' ? ' (dernière)' : ''}</span><b>${(+pos[0]).toFixed(3)} N, ${(+pos[1]).toFixed(3)} E</b></div>` : ''}
-      ${st.elevation_m != null ? `<div><span>Altitude</span><b>${n0(st.elevation_m)} m</b></div>` : ''}
-      <div><span>Cadence prévue</span><b>${st.interval_s >= 60 ? `toutes les ${n0(st.interval_s / 60)} min` : `toutes les ${st.interval_s} s`}</b></div>
+      ${pos ? `<div><span>Position${st.kind === 'mobile' ? L(' (last)', ' (dernière)') : ''}</span><b>${(+pos[0]).toFixed(3)} N, ${(+pos[1]).toFixed(3)} E</b></div>` : ''}
+      ${st.elevation_m != null ? `<div><span>${L('Elevation', 'Altitude')}</span><b>${n0(st.elevation_m)} m</b></div>` : ''}
+      <div><span>${L('Planned rate', 'Cadence prévue')}</span><b>${st.interval_s >= 60 ? L(`every ${n0(st.interval_s / 60)} min`, `toutes les ${n0(st.interval_s / 60)} min`) : L(`every ${st.interval_s} s`, `toutes les ${st.interval_s} s`)}</b></div>
       <div><span>Organisation</span><b>${esc(st.organization)}</b></div>
     </div>
     <h3 class="h4">Instruments</h3>${depsHTML(st, false)}
     ${st.description ? `<p class="note">${esc(st.description)}</p>` : ''}
-    <div class="row" style="margin-top:12px">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'station', slug: st.slug })}">Fiche complète</a>`}${vars.length ? `<button data-sdl="${esc(st.id)}">CSV de la période</button>` : ''}<button data-scite="${esc(st.id)}">Citer</button><button data-report="station:${esc(st.id)}">Signaler un problème</button></div>
+    <div class="row" style="margin-top:12px">${S.view === 'fiche' ? '' : `<a class="btn" href="${ficheHash({ kind: 'station', slug: st.slug })}">${L('Full details', 'Fiche complète')}</a>`}${vars.length ? `<button data-sdl="${esc(st.id)}">${L('CSV of the period', 'CSV de la période')}</button>` : ''}<button data-scite="${esc(st.id)}">${L('Cite', 'Citer')}</button><button data-report="station:${esc(st.id)}">${L('Report a problem', 'Signaler un problème')}</button></div>
     <p class="note">Licence ${esc(st.license)}.</p>
     ${vars.length ? flagFormHTML(st) : ''}`;
   if (!vars.length) return;
@@ -557,57 +574,61 @@ async function renderStationPanel(tok) {
   const why = {};
   flagged.forEach(f => { const k = f.flag + '|' + (f.reason || ''); why[k] = (why[k] || 0) + 1; });
   const big = gaps.filter(([a, b]) => b - a >= 36e5);
-  $('#insight').innerHTML = !vals.length ? `Aucune mesure valable sur ${plabel}.`
-    : `${esc(V.label)} sur ${plabel}${bucket ? ` (${BUCKET[bucket]})` : ''} : moyenne ${n2(vals.reduce((a, b) => a + b, 0) / vals.length)} ${esc(V.unit)}, de ${n2(Math.min(...los))} à ${n2(Math.max(...his))} ${esc(V.unit)}.`
-      + (Object.keys(why).length ? `<span class="qc">Écartées de la courbe : ${Object.entries(why).map(([k, n]) => { const [f, r] = k.split('|'); return `${n0(n)} ${flagN(f, n)}${r ? ` (${esc(r)})` : ''}`; }).join(', ')}.</span>` : '')
-      + (big.length ? `<span class="qc">Sans mesure valable : ${big.slice(0, 3).map(([a, b]) => `${Math.round((b - a) / 36e5)} h à partir du ${fDT(a)}`).join(' ; ')}${big.length > 3 ? ` et ${big.length - 3} autre(s) période(s)` : ''}.</span>` : '')
-      + (bucket ? '<span class="qc note">Les moyennes ne comptent que les mesures valables. La période « 24 heures » montre chaque mesure.</span>' : '');
+  const mean = vals.length ? n2(vals.reduce((a, b) => a + b, 0) / vals.length) : '';
+  $('#insight').innerHTML = !vals.length ? L(`No valid measurement over ${plabel}.`, `Aucune mesure valable sur ${plabel}.`)
+    : L(`${esc(V.label)} over ${plabel}${bucket ? ` (${BUCKET[bucket]})` : ''}: mean ${mean} ${esc(V.unit)}, from ${n2(Math.min(...los))} to ${n2(Math.max(...his))} ${esc(V.unit)}.`,
+        `${esc(V.label)} sur ${plabel}${bucket ? ` (${BUCKET[bucket]})` : ''} : moyenne ${mean} ${esc(V.unit)}, de ${n2(Math.min(...los))} à ${n2(Math.max(...his))} ${esc(V.unit)}.`)
+      + (Object.keys(why).length ? `<span class="qc">${L('Left out of the line: ', 'Écartées de la courbe : ')}${Object.entries(why).map(([k, n]) => { const [f, r] = k.split('|'); return `${n0(n)} ${flagN(f, n)}${r ? ` (${esc(r)})` : ''}`; }).join(', ')}.</span>` : '')
+      + (big.length ? `<span class="qc">${L('No valid measurement: ', 'Sans mesure valable : ')}${big.slice(0, 3).map(([a, b]) => L(`${Math.round((b - a) / 36e5)} h from ${fDT(a)}`, `${Math.round((b - a) / 36e5)} h à partir du ${fDT(a)}`)).join(' ; ')}${big.length > 3 ? L(` and ${big.length - 3} other period(s)`, ` et ${big.length - 3} autre(s) période(s)`) : ''}.</span>` : '')
+      + (bucket ? `<span class="qc note">${L('Means only count valid measurements. The “24 hours” period shows every measurement.', 'Les moyennes ne comptent que les mesures valables. La période « 24 heures » montre chaque mesure.')}</span>` : '');
 }
 
+// « calibrated on 3 May 2025 » / « étalonné le 3 mai 2025 »
+const calTxt = d => d ? L('calibrated on ', 'étalonné le ') + fDate(d + 'T12:00:00Z') : L('calibrated (date not given)', 'étalonné (date non indiquée)');
 function depsHTML(st, admin) {
-  if (!st.deployments.length) return '<p class="note">Aucun instrument installé.</p>';
+  if (!st.deployments.length) return `<p class="note">${L('No instrument installed.', 'Aucun instrument installé.')}</p>`;
   const ds = st.deployments.slice().sort((a, b) => b.started_at.localeCompare(a.started_at));
   return `<ul class="deps">${ds.map(d => {
     const on = !d.ended_at || Date.parse(d.ended_at) > Date.now();
     return `<li class="${on ? 'on' : ''}"><b>${esc(d.instrument)}</b>${d.serial_number ? ` <span class="note">n° ${esc(d.serial_number)}</span>` : ''}
-      <span class="note">${on ? 'En service depuis le ' + fDate(d.started_at) : 'Du ' + fDate(d.started_at) + ' au ' + fDate(d.ended_at)}, étalonné ${d.calibration_date ? 'le ' + fDate(d.calibration_date + 'T12:00:00Z') : '(date non indiquée)'}${d.height_m != null ? `, capteur à ${n1(d.height_m)} m` : ''}</span>
+      <span class="note">${on ? L('In service since ', 'En service depuis le ') + fDate(d.started_at) : L(`From ${fDate(d.started_at)} to ${fDate(d.ended_at)}`, `Du ${fDate(d.started_at)} au ${fDate(d.ended_at)}`)}, ${calTxt(d.calibration_date)}${d.height_m != null ? L(`, sensor at ${n1(d.height_m)} m`, `, capteur à ${n1(d.height_m)} m`) : ''}</span>
       <span class="note">${d.variables.map(v => esc(S.cat[v]?.label || v)).join(', ')}${d.notes ? '. ' + esc(d.notes) : ''}</span>
-      ${admin && on ? `<button data-enddep="${esc(d.id)}">Retirer l’instrument</button>` : ''}</li>`;
+      ${admin && on ? `<button data-enddep="${esc(d.id)}">${L('Remove the instrument', 'Retirer l’instrument')}</button>` : ''}</li>`;
   }).join('')}</ul>`;
 }
 
 const localInput = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 function flagFormHTML(st) {
-  return `<details id="flagform" class="flagform"><summary>Écarter une période (validateurs)</summary>
-    <p class="note">Par exemple « capteur sous la neige ». La période s’ajoute au fichier <code>flags.csv</code> de la station, par une modification sur GitHub relue comme les autres. Les mesures marquées mauvaises disparaissent des courbes et des moyennes, mais restent dans les téléchargements avec leur drapeau.</p>
+  return `<details id="flagform" class="flagform"><summary>${L('Set a period aside (validators)', 'Écarter une période (validateurs)')}</summary>
+    <p class="note">${L('For example “sensor under snow”. The period is added to the station’s <code>flags.csv</code> file, through an edit on GitHub reviewed like the others. Measurements flagged bad disappear from the lines and the means, but stay in the downloads with their flag.', 'Par exemple « capteur sous la neige ». La période s’ajoute au fichier <code>flags.csv</code> de la station, par une modification sur GitHub relue comme les autres. Les mesures marquées mauvaises disparaissent des courbes et des moyennes, mais restent dans les téléchargements avec leur drapeau.')}</p>
     <div class="fields">
-      <label>Variable<select id="fl-var"><option value="">Toutes</option>${varsOf(st).map(v => `<option value="${esc(v)}"${v === S.sv ? ' selected' : ''}>${esc(S.cat[v].label)}</option>`).join('')}</select></label>
-      <label>Nouvel état<select id="fl-flag"><option value="4">Mauvaises (écarter)</option><option value="3">Douteuses</option><option value="1">Bonnes (rétablir)</option></select></label>
-      <label>Du<input type="datetime-local" id="fl-t0" value="${localInput(Date.now() - 864e5)}"></label>
-      <label>Au<input type="datetime-local" id="fl-t1" value="${localInput(Date.now())}"></label>
-      <label class="full">Raison<input type="text" id="fl-why" placeholder="Capteur couvert de neige"></label>
+      <label>Variable<select id="fl-var"><option value="">${L('All', 'Toutes')}</option>${varsOf(st).map(v => `<option value="${esc(v)}"${v === S.sv ? ' selected' : ''}>${esc(S.cat[v].label)}</option>`).join('')}</select></label>
+      <label>${L('New state', 'Nouvel état')}<select id="fl-flag"><option value="4">${L('Bad (set aside)', 'Mauvaises (écarter)')}</option><option value="3">${L('Doubtful', 'Douteuses')}</option><option value="1">${L('Good (restore)', 'Bonnes (rétablir)')}</option></select></label>
+      <label>${L('From', 'Du')}<input type="datetime-local" id="fl-t0" value="${localInput(Date.now() - 864e5)}"></label>
+      <label>${L('To', 'Au')}<input type="datetime-local" id="fl-t1" value="${localInput(Date.now())}"></label>
+      <label class="full">${L('Reason', 'Raison')}<input type="text" id="fl-why" placeholder="${L('Sensor covered in snow', 'Capteur couvert de neige')}"></label>
     </div>
-    <div class="row" style="margin-top:10px"><button data-zoomrange="1">Prendre la zone affichée du graphique</button><button class="pri" data-flag="${esc(st.id)}">Préparer sur GitHub</button></div>
+    <div class="row" style="margin-top:10px"><button data-zoomrange="1">${L('Use the range shown on the chart', 'Prendre la zone affichée du graphique')}</button><button class="pri" data-flag="${esc(st.id)}">${L('Prepare on GitHub', 'Préparer sur GitHub')}</button></div>
     <div id="flagnote"></div>
   </details>`;
 }
 // Prépare la ligne de flags.csv et ouvre le fichier sur GitHub (modification ou création)
 async function applyFlag(sid) {
   const st = permSt(sid), t0 = $('#fl-t0').value, t1 = $('#fl-t1').value;
-  if (!t0 || !t1 || t1 <= t0) return toast('Choisissez une période valide');
+  if (!t0 || !t1 || t1 <= t0) return toast(L('Choose a valid period', 'Choisissez une période valide'));
   const z = v => new Date(v).toISOString().replace('.000Z', 'Z');
   const line = [z(t0), z(t1), $('#fl-var').value, $('#fl-flag').value, $('#fl-why').value.trim().replace(/[",\r\n]+/g, ' ')].join(',');
   const dir = `stations/${encodeURIComponent(st.slug)}`;
   let url, how;
   if (st.has_flags) {
     url = `${repoUrl()}/edit/main/${dir}/flags.csv`;
-    try { await navigator.clipboard.writeText(line); how = 'La ligne est copiée : collez-la à la fin du fichier'; } catch { how = 'Copiez cette ligne à la fin du fichier'; }
+    try { await navigator.clipboard.writeText(line); how = L('The line is copied: paste it at the end of the file', 'La ligne est copiée : collez-la à la fin du fichier'); } catch { how = L('Copy this line at the end of the file', 'Copiez cette ligne à la fin du fichier'); }
   } else {
     url = `${repoUrl()}/new/main/${dir}?filename=flags.csv&value=${encodeURIComponent('t0,t1,variable,flag,reason\n' + line + '\n')}`;
-    how = 'Le fichier est déjà rempli';
+    how = L('The file is already filled in', 'Le fichier est déjà rempli');
   }
   window.open(url, '_blank', 'noopener');
-  $('#flagnote').innerHTML = `<p class="note">${how}, puis « Commit changes » et « Propose changes ». Un autre validateur accepte, et la période est écartée à la publication suivante.</p><pre>${esc(line)}</pre>`;
+  $('#flagnote').innerHTML = `<p class="note">${how}${L(', then “Commit changes” and “Propose changes”. Another validator accepts, and the period is set aside at the next publication.', ', puis « Commit changes » et « Propose changes ». Un autre validateur accepte, et la période est écartée à la publication suivante.')}</p><pre>${esc(line)}</pre>`;
 }
 function zoomRange() {
   const r = $('#pchart')?.layout?.xaxis?.range;
@@ -620,39 +641,43 @@ function zoomRange() {
 async function downloadStation(sid) {
   const st = permSt(sid), span = PERIODS[S.period][1], t1 = new Date(Date.now() + 6e4).toISOString(), t0 = new Date(Date.now() - span).toISOString();
   try {
-    const L = ['time_utc,variable,value,unit,quality_flag,qc_reason,instrument,serial_number,calibration_date'];
+    const out = ['time_utc,variable,value,unit,quality_flag,qc_reason,instrument,serial_number,calibration_date'];
     const q = s => /[",\n]/.test(s ?? '') ? `"${String(s).replace(/"/g, '""')}"` : (s ?? '');
     for (const v of varsOf(st)) {
       for (const r of await S.be.series(sid, v, t0, t1, 0)) {
         const d = st.deployments.find(d => d.variables.includes(v) && d.started_at <= r.time && (!d.ended_at || d.ended_at > r.time));
-        L.push([new Date(r.time).toISOString(), v, r.value, S.cat[v].unit, r.quality_flag, q(r.qc_reason), q(d?.instrument), q(d?.serial_number), d?.calibration_date || ''].join(','));
+        out.push([new Date(r.time).toISOString(), v, r.value, S.cat[v].unit, r.quality_flag, q(r.qc_reason), q(d?.instrument), q(d?.serial_number), d?.calibration_date || ''].join(','));
       }
     }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([L.join('\n')], { type: 'text/csv;charset=utf-8' }));
+    a.href = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = `${st.slug}_${S.period}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  } catch (e) { fail(e, 'Téléchargement impossible'); }
+  } catch (e) { fail(e, L('Download failed', 'Téléchargement impossible')); }
 }
+// Textes de citation (jeu de données d'une station, d'une campagne)
+const stCite = (st, url) => L(`${st.organization} (${new Date().getFullYear()}). ${st.name}, continuous measurements [dataset]. Sailowtech Observatory. Licence ${st.license}. Accessed ${fDate(Date.now())}. ${url}`,
+  `${st.organization} (${new Date().getFullYear()}). ${st.name}, mesures en continu [jeu de données]. Sailowtech Observatory. Licence ${st.license}. Consulté le ${fDate(Date.now())}. ${url}`);
+const campCite = (c, url) => `${c.organization} (${(startOf(c.id) || c.submitted_at || '').slice(0, 4)}). ${c.name} [${L('dataset', 'jeu de données')}]. Sailowtech Observatory. Licence ${c.license}. ${url}`;
 async function citeStation(sid) {
   const st = permSt(sid);
-  const t = `${st.organization} (${new Date().getFullYear()}). ${st.name}, mesures en continu [jeu de données]. Sailowtech Observatory. Licence ${st.license}. Consulté le ${fDate(Date.now())}. ${location.origin}${location.pathname}`;
-  try { await navigator.clipboard.writeText(t); toast('Citation copiée'); } catch { prompt('Citation :', t); }
+  const t = stCite(st, `${location.origin}${location.pathname}`);
+  try { await navigator.clipboard.writeText(t); toast(L('Citation copied', 'Citation copiée')); } catch { prompt('Citation :', t); }
 }
 
 // ---------------------------------------------------------------- page Stations
 function renderStationsPage() {
   $('#st-list').innerHTML = S.perm.map(st => `<article class="subcard">
-    <div class="sh"><h3>${esc(st.name)}</h3>${isLive(st) ? '<span class="badge b-live">Active</span>' : `<span class="badge b-rejected">${lastTime(st.id) ? `Silencieuse depuis ${fAgo(lastTime(st.id)).replace('il y a ', '')}` : 'Pas encore de mesures'}</span>`}</div>
-    <p class="note">${st.kind === 'mobile' ? 'Station mobile' : 'Station fixe'}, ${esc(st.organization)}</p><p class="note">${tilesLine(st.id)}</p>
+    <div class="sh"><h3>${esc(st.name)}</h3>${isLive(st) ? liveBadge() : `<span class="badge b-rejected">${lastTime(st.id) ? `${L('Silent', 'Silencieuse')} ${L(`(last measurement ${fAgo(lastTime(st.id))})`, `depuis ${fAgo(lastTime(st.id)).replace('il y a ', '')}`)}` : L('No measurements yet', 'Pas encore de mesures')}</span>`}</div>
+    <p class="note">${st.kind === 'mobile' ? L('Mobile station', 'Station mobile') : L('Fixed station', 'Station fixe')}, ${esc(st.organization)}</p><p class="note">${tilesLine(st.id)}</p>
     ${st.description ? `<p>${esc(st.description)}</p>` : ''}
     <div class="cols">
       <div><h3 class="h4">Instruments</h3>${depsHTML(st, false)}</div>
-      <div><h3 class="h4">Données</h3><p class="note">Mesures envoyées toutes les heures environ. Chacune reçoit un drapeau qualité (hors plage, saut brutal, valeur bloquée), et un validateur peut écarter une période.</p>
-        <div class="row" style="margin-top:10px"><a class="btn" href="${ficheHash({ kind: 'station', slug: st.slug })}">Fiche</a>${posOf(st) && varsOf(st).length ? `<button data-station="${esc(st.id)}">Sur la carte</button>` : ''}<button data-scite="${esc(st.id)}">Citer</button><a class="btn" href="${repoUrl()}/tree/main/stations/${encodeURIComponent(st.slug)}">Sur GitHub</a></div></div>
+      <div><h3 class="h4">${L('Data', 'Données')}</h3><p class="note">${L('Measurements sent roughly every hour. Each gets a quality flag (out of range, sudden jump, stuck value), and a validator can set a period aside.', 'Mesures envoyées toutes les heures environ. Chacune reçoit un drapeau qualité (hors plage, saut brutal, valeur bloquée), et un validateur peut écarter une période.')}</p>
+        <div class="row" style="margin-top:10px"><a class="btn" href="${ficheHash({ kind: 'station', slug: st.slug })}">${L('Details', 'Fiche')}</a>${posOf(st) && varsOf(st).length ? `<button data-station="${esc(st.id)}">${L('On the map', 'Sur la carte')}</button>` : ''}<button data-scite="${esc(st.id)}">${L('Cite', 'Citer')}</button><a class="btn" href="${repoUrl()}/tree/main/stations/${encodeURIComponent(st.slug)}">${L('On GitHub', 'Sur GitHub')}</a></div></div>
     </div>
-  </article>`).join('') || '<p class="note">Aucune station pour l’instant.</p>';
+  </article>`).join('') || `<p class="note">${L('No station yet.', 'Aucune station pour l’instant.')}</p>`;
 }
 // Nouvelles données : index relu toutes les 4 minutes (en démo, une mesure arrive toutes les 20 s)
 async function tick() {
@@ -669,8 +694,6 @@ async function tick() {
 // #fiche/campagne/<id>  ou  #fiche/station/<slug>
 const ficheHash = t => t.kind === 'station' ? `#fiche/station/${encodeURIComponent(t.slug)}` : `#fiche/campagne/${encodeURIComponent(t.id)}`;
 const ficheUrl = t => location.href.split('#')[0] + ficheHash(t);
-const TABS = [['graphique', 'Graphique'], ['donnees', 'Données'], ['telecharger', 'Télécharger'], ['reproduire', 'Reproduire'], ['infos', 'Informations']];
-const CATS = { values: 'Valeurs bizarres', position: 'Position ou profondeur', metadata: 'Informations (instrument, date, organisation…)', other: 'Autre' };
 
 function parseFiche() {
   const [v, kind, id, tab] = location.hash.slice(1).split('/').map(decodeURIComponent);
@@ -686,7 +709,7 @@ async function renderFiche() {
   const f = parseFiche(), root = $('#v-fiche');
   if (!f || f.missing) {
     ficheKey = null;
-    root.innerHTML = `<p class="crumb"><a href="#carte">Carte</a> / Fiche</p><h2>Fiche introuvable</h2><p class="lead">Ce jeu de données n’existe pas, n’est pas encore validé, ou a été retiré.</p>`;
+    root.innerHTML = `<p class="crumb"><a href="#carte">${L('Map', 'Carte')}</a> / ${L('Details', 'Fiche')}</p><h2>${L('Dataset not found', 'Fiche introuvable')}</h2><p class="lead">${L('This dataset does not exist, is not validated yet, or has been removed.', 'Ce jeu de données n’existe pas, n’est pas encore validé, ou a été retiré.')}</p>`;
     return;
   }
   const t = targetOf(f), tab = TABS.some(([k]) => k === f.tab) ? f.tab : 'graphique';
@@ -695,11 +718,11 @@ async function renderFiche() {
     ficheKey = k;
     const c = f.c, st = f.st;
     const sub = c ? `${KIND[c.kind]}, ${esc(c.organization)} ${badge(c.status)}`
-      : `${st.kind === 'mobile' ? 'Station mobile' : 'Station en continu'}, ${esc(st.organization)} ${isLive(st) ? '<span class="badge b-live">Active</span>' : '<span class="badge b-rejected">Silencieuse</span>'}`;
-    root.innerHTML = `<p class="crumb"><a href="#carte">Carte</a> / ${c ? '<a href="#campagnes">Campagnes</a>' : '<a href="#stations">Stations</a>'}</p>
+      : `${st.kind === 'mobile' ? L('Mobile station', 'Station mobile') : L('Continuous station', 'Station en continu')}, ${esc(st.organization)} ${isLive(st) ? liveBadge() : `<span class="badge b-rejected">${L('Silent', 'Silencieuse')}</span>`}`;
+    root.innerHTML = `<p class="crumb"><a href="#carte">${L('Map', 'Carte')}</a> / ${c ? `<a href="#campagnes">${L('Campaigns', 'Campagnes')}</a>` : '<a href="#stations">Stations</a>'}</p>
       <div class="row between fhead"><div><h2>${esc(t.name)}</h2><p>${sub}</p></div>
-        <div class="row"><button data-copylink="1">Copier le lien</button><button data-report="${t.kind}:${esc(t.id)}">Signaler un problème</button></div></div>
-      <nav class="tabs" role="tablist" aria-label="Sections de la fiche">${TABS.map(([k, l]) => `<a role="tab" href="${ficheHash(t)}/${k}" data-tab="${k}">${l}</a>`).join('')}</nav>
+        <div class="row"><button data-copylink="1">${L('Copy link', 'Copier le lien')}</button><button data-report="${t.kind}:${esc(t.id)}">${L('Report a problem', 'Signaler un problème')}</button></div></div>
+      <nav class="tabs" role="tablist" aria-label="${L('Sections', 'Sections de la fiche')}">${TABS.map(([k, l]) => `<a role="tab" href="${ficheHash(t)}/${k}" data-tab="${k}">${l}</a>`).join('')}</nav>
       <div id="ft-graphique" class="mapgrid"><div><div id="fmap" class="map small"></div><div class="legend" id="flegend"></div></div><aside class="panel" id="fpanel"></aside></div>
       <div id="ft-other"></div>`;
     S.fmap = createMap($('#fmap'), CONFIG, s => { S.sel = s; S.fmap.select(s); renderPanel(); });
@@ -713,10 +736,10 @@ async function renderFiche() {
   $('#ft-other').hidden = tab === 'graphique';
   if (tab === 'graphique') { S.fmap.resize(); renderPanel(); return; }
   const o = $('#ft-other');
-  o.innerHTML = '<p class="note">Chargement…</p>';
+  o.innerHTML = `<p class="note">${L('Loading…', 'Chargement…')}</p>`;
   try {
     o.innerHTML = await ({ donnees: tabData, telecharger: tabDownload, reproduire: tabReproduce, infos: tabInfo })[tab](f);
-  } catch (e) { o.innerHTML = `<p>Chargement impossible : ${esc(e.message)}</p>`; }
+  } catch (e) { o.innerHTML = `<p>${L('Loading failed: ', 'Chargement impossible : ')}${esc(e.message)}</p>`; }
 }
 function ficheMapData(f) {
   const points = [], lines = [], coords = [];
@@ -741,17 +764,17 @@ async function tabData(f) {
   if (f.c) {
     R = await rows(f.c.id); total = R.length;
     R = R.slice(0, 100).map(r => ({ time: r.time, lat: r.lat, lon: r.lon, depth_m: r.depth_m, variable: r.variable, value: r.value, quality_flag: r.quality_flag }));
-    note = `Les 100 premières mesures sur ${n0(total)}.`;
+    note = L(`The first 100 measurements out of ${n0(total)}.`, `Les 100 premières mesures sur ${n0(total)}.`);
   } else {
     const t1 = new Date(Date.now() + 6e4).toISOString(), t0 = new Date(Date.now() - 864e5).toISOString();
     R = (await Promise.all(varsOf(f.st).map(async v => (await S.be.series(f.st.id, v, t0, t1, 0)).map(r => ({ ...r, variable: v })))))
       .flat().sort((a, b) => a.time < b.time ? 1 : -1);
     total = R.length; R = R.slice(0, 100);
-    note = `Les 100 mesures les plus récentes sur ${n0(total)} reçues ces dernières 24 heures.`;
+    note = L(`The 100 most recent measurements out of ${n0(total)} received in the last 24 hours.`, `Les 100 mesures les plus récentes sur ${n0(total)} reçues ces dernières 24 heures.`);
   }
   const cols = f.c ? ['time', 'lat', 'lon', 'depth_m', 'variable', 'value', 'quality_flag'] : ['time', 'variable', 'value', 'quality_flag', 'qc_reason'];
   const cell = (r, k) => k === 'time' ? new Date(r.time).toISOString().replace('.000', '') : k === 'value' ? `${r.value} ${esc(S.cat[r.variable]?.unit || '')}` : esc(r[k] ?? '');
-  return `<p class="note">${note} Heures en UTC. Drapeau qualité : 1 bon, 3 douteux, 4 mauvais.</p>
+  return `<p class="note">${note} ${L('Times in UTC. Quality flag: 1 good, 3 doubtful, 4 bad.', 'Heures en UTC. Drapeau qualité : 1 bon, 3 douteux, 4 mauvais.')}</p>
     <div class="scroll"><table><thead><tr>${cols.map(k => `<th>${k === 'time' ? 'time_utc' : k}</th>`).join('')}</tr></thead>
     <tbody>${R.map(r => `<tr class="${r.quality_flag >= 3 ? 'q' + r.quality_flag : ''}">${cols.map(k => `<td>${cell(r, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
@@ -761,10 +784,10 @@ function tabDownload(f) {
   if (f.c) {
     const url = `${b}campaigns/${f.c.id}/data.csv`;
     return `<div class="cols2"><div>
-      <h3 class="h4">Fichier CSV</h3><p>Toutes les mesures de la campagne, au format standard du site, avec leur drapeau qualité.</p>
-      <div class="row"><button class="pri" data-dl="${esc(f.c.id)}">Télécharger le CSV</button>${f.c.raw_file && S.be.fileUrl('') ? `<a class="btn" href="${esc(S.be.fileUrl(`campaigns/${f.c.id}/${f.c.raw_file}`))}">Fichier d’origine</a>` : ''}</div>
-      <p class="note">Licence ${esc(f.c.license)} : ${f.c.license === 'CC0 1.0' ? 'aucune condition.' : 'réutilisation libre en citant la source (onglet Informations).'}</p></div>
-    <div><h3 class="h4">Par programme</h3>
+      <h3 class="h4">${L('CSV file', 'Fichier CSV')}</h3><p>${L('All the measurements of the campaign, in the site’s standard format, with their quality flag.', 'Toutes les mesures de la campagne, au format standard du site, avec leur drapeau qualité.')}</p>
+      <div class="row"><button class="pri" data-dl="${esc(f.c.id)}">${L('Download CSV', 'Télécharger le CSV')}</button>${f.c.raw_file && S.be.fileUrl('') ? `<a class="btn" href="${esc(S.be.fileUrl(`campaigns/${f.c.id}/${f.c.raw_file}`))}">${L('Original file', 'Fichier d’origine')}</a>` : ''}</div>
+      <p class="note">Licence ${esc(f.c.license)}${L(': ', ' : ')}${f.c.license === 'CC0 1.0' ? L('no conditions.', 'aucune condition.') : L('free reuse, citing the source (Information tab).', 'réutilisation libre en citant la source (onglet Informations).')}</p></div>
+    <div><h3 class="h4">${L('In code', 'Par programme')}</h3>
       <pre>${esc(url)}</pre>
       <pre>import pandas as pd
 df = pd.read_csv("${esc(url)}")
@@ -772,16 +795,16 @@ df = df[df.quality_flag == 1]</pre></div></div>`;
   }
   const months = f.st.months?.length ? f.st.months.slice(-2) : [new Date().toISOString().slice(0, 7)];
   return `<div class="cols2"><div>
-      <h3 class="h4">Fichier CSV</h3><p>Mesures brutes de toutes les variables, avec drapeau qualité, instrument et date d’étalonnage.</p>
-      <div class="seg" role="group" aria-label="Période">${Object.entries(PERIODS).map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`).join('')}</div>
-      <div class="row" style="margin-top:8px"><button class="pri" data-sdl="${esc(f.st.id)}">Télécharger le CSV</button></div>
+      <h3 class="h4">${L('CSV file', 'Fichier CSV')}</h3><p>${L('Raw measurements of every variable, with quality flag, instrument and calibration date.', 'Mesures brutes de toutes les variables, avec drapeau qualité, instrument et date d’étalonnage.')}</p>
+      <div class="seg" role="group" aria-label="${L('Period', 'Période')}">${Object.entries(PERIODS).map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><button class="pri" data-sdl="${esc(f.st.id)}">${L('Download CSV', 'Télécharger le CSV')}</button></div>
       <p class="note">Licence ${esc(f.st.license)}.</p></div>
-    <div><h3 class="h4">Par programme</h3>
-      <p class="note">Un fichier par mois : <code>time_utc, variable, value, quality_flag, qc_reason, lat, lon</code>.</p>
+    <div><h3 class="h4">${L('In code', 'Par programme')}</h3>
+      <p class="note">${L('One file per month: ', 'Un fichier par mois : ')}<code>time_utc, variable, value, quality_flag, qc_reason, lat, lon</code>.</p>
       <pre>${esc(`${b}stations/${f.st.slug}/${months.at(-1)}.csv`)}</pre>
       <pre>import pandas as pd
-mois = [${months.map(m => `"${m}"`).join(', ')}]
-df = pd.concat(pd.read_csv(f"${esc(b)}stations/${esc(f.st.slug)}/{m}.csv") for m in mois)
+months = [${months.map(m => `"${m}"`).join(', ')}]
+df = pd.concat(pd.read_csv(f"${esc(b)}stations/${esc(f.st.slug)}/{m}.csv") for m in months)
 df = df[df.quality_flag == 1]</pre></div></div>`;
 }
 
@@ -791,67 +814,67 @@ function tabReproduce(f) {
   if (f.c) {
     const c = f.c, repo = Object.entries(CONFIG.INSTRUMENT_CODE || {}).find(([k]) => c.instrument.toLowerCase().includes(k.toLowerCase()));
     return `<ol class="steps">
-      <li><b>Mesure</b><span>${esc(c.instrument)}${c.serial_number ? `, n° ${esc(c.serial_number)}` : ''}, étalonné ${c.calibration_date ? 'le ' + fDate(c.calibration_date + 'T12:00:00Z') : '(date non indiquée)'}.
-        ${repo ? `Code de l’instrument (firmware, interface) : <a href="${esc(repo[1])}">${esc(repo[1].replace('https://', ''))}</a>.` : ''}</span></li>
-      <li><b>Fichier déposé</b><span>${c.raw_file ? (S.be.fileUrl('') ? `Le fichier d’origine est conservé tel quel : <a href="${esc(S.be.fileUrl(`campaigns/${c.id}/${c.raw_file}`))}">télécharger</a>.` : 'Le fichier d’origine est conservé tel quel (pas de fichier en mode démo).') : ''}
-        ${c.submitted_at ? `Déposé le ${fDate(c.submitted_at)}${c.submitted_by ? ` par @${esc(c.submitted_by)}` : ''}${c.issue ? `, <a href="${repoUrl()}/issues/${+c.issue}">voir la discussion</a>` : ''}.` : ''}</span></li>
-      <li><b>Conversion et vérifications automatiques</b><span>Le fichier est converti au format standard (une ligne par mesure) par
-        ${code ? `<a href="${esc(code)}/blob/main/js/csv.js">js/csv.js</a>` : '<code>js/csv.js</code>'}, puis vérifié : d’abord sur le site, puis par le robot du dépôt de données, avec le même code. Résultat :</span>
-        <ul class="checks">${checksHTML(c.checks || []) || '<li class="c-info"><b>i</b><span>Aucune vérification enregistrée.</span></li>'}</ul></li>
-      <li><b>Relecture</b><span>Validée${c.published_at ? ' le ' + fDate(c.published_at) : ''} par un validateur de l’équipe (demande d’ajout acceptée sur GitHub).
-        <a href="${repoUrl()}/commits/main/campaigns/${encodeURIComponent(c.id)}">Historique des modifications</a>.</span></li>
+      <li><b>${L('Measurement', 'Mesure')}</b><span>${esc(c.instrument)}${c.serial_number ? `, n° ${esc(c.serial_number)}` : ''}, ${calTxt(c.calibration_date)}.
+        ${repo ? `${L('Instrument code (firmware, interface): ', 'Code de l’instrument (firmware, interface) : ')}<a href="${esc(repo[1])}">${esc(repo[1].replace('https://', ''))}</a>.` : ''}</span></li>
+      <li><b>${L('File submitted', 'Fichier déposé')}</b><span>${c.raw_file ? (S.be.fileUrl('') ? `${L('The original file is kept as is: ', 'Le fichier d’origine est conservé tel quel : ')}<a href="${esc(S.be.fileUrl(`campaigns/${c.id}/${c.raw_file}`))}">${L('download', 'télécharger')}</a>.` : L('The original file is kept as is (no file in demo mode).', 'Le fichier d’origine est conservé tel quel (pas de fichier en mode démo).')) : ''}
+        ${c.submitted_at ? `${L('Submitted on', 'Déposé le')} ${fDate(c.submitted_at)}${c.submitted_by ? ` ${L('by', 'par')} @${esc(c.submitted_by)}` : ''}${c.issue ? `, <a href="${repoUrl()}/issues/${+c.issue}">${L('see the discussion', 'voir la discussion')}</a>` : ''}.` : ''}</span></li>
+      <li><b>${L('Conversion and automatic checks', 'Conversion et vérifications automatiques')}</b><span>${L('The file is converted to the standard format (one row per measurement) by', 'Le fichier est converti au format standard (une ligne par mesure) par')}
+        ${code ? `<a href="${esc(code)}/blob/main/js/csv.js">js/csv.js</a>` : '<code>js/csv.js</code>'}${L(', then checked: first on the site, then by the data repository’s bot, with the same code. Result (in the language of the submission):', ', puis vérifié : d’abord sur le site, puis par le robot du dépôt de données, avec le même code. Résultat :')}</span>
+        <ul class="checks">${checksHTML(c.checks || []) || `<li class="c-info"><b>i</b><span>${L('No check recorded.', 'Aucune vérification enregistrée.')}</span></li>`}</ul></li>
+      <li><b>${L('Review', 'Relecture')}</b><span>${L(`Validated${c.published_at ? ' on ' + fDate(c.published_at) : ''} by a validator from the team (pull request accepted on GitHub).`, `Validée${c.published_at ? ' le ' + fDate(c.published_at) : ''} par un validateur de l’équipe (demande d’ajout acceptée sur GitHub).`)}
+        <a href="${repoUrl()}/commits/main/campaigns/${encodeURIComponent(c.id)}">${L('Change history', 'Historique des modifications')}</a>.</span></li>
     </ol>`;
   }
   const st = f.st, vars = varsOf(st);
   return `<ol class="steps">
-    <li><b>Instruments et étalonnages</b><span>Chaque mesure est liée à l’instrument installé à son heure.</span>${depsHTML(st, false)}</li>
-    <li><b>Envoi</b><span>L’appareil de la station mesure toutes les ${st.interval_s >= 60 ? n0(st.interval_s / 60) + ' min' : st.interval_s + ' s'} et envoie ses mesures brutes toutes les heures dans le <a href="${repoUrl()}/tree/main/stations/${encodeURIComponent(st.slug)}">dépôt de données</a>, avec ${code ? `<a href="${esc(code)}/blob/main/tools/station_upload.py">tools/station_upload.py</a>` : '<code>tools/station_upload.py</code>'}.</span></li>
-    <li><b>Contrôle qualité à la publication</b><span>Règles appliquées par <a href="${repoUrl()}/blob/main/tools/build.mjs">tools/build.mjs</a> du dépôt de données :</span>
-      <div class="scroll"><table><thead><tr><th>Variable</th><th>Plage plausible (sinon : mauvais)</th><th>Saut maximal entre deux mesures (sinon : douteux)</th></tr></thead>
-      <tbody>${vars.map(v => { const c = S.cat[v]; return `<tr><td>${esc(c.label)}</td><td>${c.min_value ?? '–'} à ${c.max_value ?? '–'} ${esc(c.unit)}</td><td>${c.max_step ?? '–'} ${esc(c.unit)}</td></tr>`; }).join('')}</tbody></table></div>
-      <span class="note">Et : la même valeur 6 fois de suite est marquée douteuse (capteur bloqué), sauf un vent nul.</span></li>
-    <li><b>Relecture</b><span>Un validateur peut marquer une période entière comme mauvaise (capteur sous la neige, en panne…), dans <a href="${repoUrl()}/blob/main/stations/${encodeURIComponent(st.slug)}/flags.csv">flags.csv</a>. Les moyennes horaires et journalières ne comptent que les mesures bonnes.</span></li>
+    <li><b>${L('Instruments and calibrations', 'Instruments et étalonnages')}</b><span>${L('Each measurement is linked to the instrument installed at its time.', 'Chaque mesure est liée à l’instrument installé à son heure.')}</span>${depsHTML(st, false)}</li>
+    <li><b>${L('Upload', 'Envoi')}</b><span>${L(`The station’s device measures every ${st.interval_s >= 60 ? n0(st.interval_s / 60) + ' min' : st.interval_s + ' s'} and sends its raw measurements every hour to the`, `L’appareil de la station mesure toutes les ${st.interval_s >= 60 ? n0(st.interval_s / 60) + ' min' : st.interval_s + ' s'} et envoie ses mesures brutes toutes les heures dans le`)} <a href="${repoUrl()}/tree/main/stations/${encodeURIComponent(st.slug)}">${L('data repository', 'dépôt de données')}</a>, ${L('with', 'avec')} ${code ? `<a href="${esc(code)}/blob/main/tools/station_upload.py">tools/station_upload.py</a>` : '<code>tools/station_upload.py</code>'}.</span></li>
+    <li><b>${L('Quality control at publication', 'Contrôle qualité à la publication')}</b><span>${L('Rules applied by', 'Règles appliquées par')} <a href="${repoUrl()}/blob/main/tools/build.mjs">tools/build.mjs</a> ${L('in the data repository:', 'du dépôt de données :')}</span>
+      <div class="scroll"><table><thead><tr><th>Variable</th><th>${L('Plausible range (otherwise: bad)', 'Plage plausible (sinon : mauvais)')}</th><th>${L('Largest jump between two measurements (otherwise: doubtful)', 'Saut maximal entre deux mesures (sinon : douteux)')}</th></tr></thead>
+      <tbody>${vars.map(v => { const c = S.cat[v]; return `<tr><td>${esc(c.label)}</td><td>${c.min_value ?? '–'} ${L('to', 'à')} ${c.max_value ?? '–'} ${esc(c.unit)}</td><td>${c.max_step ?? '–'} ${esc(c.unit)}</td></tr>`; }).join('')}</tbody></table></div>
+      <span class="note">${L('Also: the same value 6 times in a row is flagged doubtful (stuck sensor), except zero wind.', 'Et : la même valeur 6 fois de suite est marquée douteuse (capteur bloqué), sauf un vent nul.')}</span></li>
+    <li><b>${L('Review', 'Relecture')}</b><span>${L('A validator can flag a whole period as bad (sensor under snow, broken…), in', 'Un validateur peut marquer une période entière comme mauvaise (capteur sous la neige, en panne…), dans')} <a href="${repoUrl()}/blob/main/stations/${encodeURIComponent(st.slug)}/flags.csv">flags.csv</a>. ${L('Hourly and daily means only count good measurements.', 'Les moyennes horaires et journalières ne comptent que les mesures bonnes.')}</span></li>
   </ol>`;
 }
 
 function tabInfo(f) {
   const t = targetOf(f), url = ficheUrl(t);
   if (f.c) {
-    const c = f.c, st = stOf(c.id), y = (startOf(c.id) || c.submitted_at || '').slice(0, 4);
+    const c = f.c, st = stOf(c.id);
     const t0 = st.reduce((a, s) => !a || s.t_start < a ? s.t_start : a, null), t1 = st.reduce((a, s) => !a || s.t_end > a ? s.t_end : a, null);
     const depth = Math.max(0, ...st.map(s => +s.max_depth || 0));
     const vars = [...new Set(st.flatMap(s => s.variables || []))];
     return `<div class="cols2"><div><div class="meta">
         <div><span>Organisation</span><b>${esc(c.organization)}</b></div>
         <div><span>Type</span><b>${KIND[c.kind]}</b></div>
-        <div><span>Période</span><b>${t0 ? fDT(t0) + (t1 && t1 !== t0 ? ' – ' + fDT(t1) : '') : '–'}</b></div>
+        <div><span>${L('Period', 'Période')}</span><b>${t0 ? fDT(t0) + (t1 && t1 !== t0 ? ' – ' + fDT(t1) : '') : '–'}</b></div>
         <div><span>Positions</span><b>${st.length}</b></div>
-        ${depth ? `<div><span>Profondeur max</span><b>${n2(depth)} m</b></div>` : ''}
-        <div><span>Mesures</span><b>${n0(nOf(c.id))}</b></div>
+        ${depth ? `<div><span>${L('Max depth', 'Profondeur max')}</span><b>${n2(depth)} m</b></div>` : ''}
+        <div><span>${L('Measurements', 'Mesures')}</span><b>${n0(nOf(c.id))}</b></div>
         <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number ? ` (${esc(c.serial_number)})` : ''}</b></div>
-        <div><span>Étalonnage</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : 'non indiqué'}</b></div>
+        <div><span>${L('Calibration', 'Étalonnage')}</span><b>${c.calibration_date ? fDate(c.calibration_date + 'T12:00:00Z') : L('not given', 'non indiqué')}</b></div>
         <div><span>Licence</span><b>${esc(c.license)}</b></div>
       </div>
       ${c.description ? `<div class="about">${descHtml(c.description)}</div>` : ''}
-      ${vars.length ? `<p class="note">Grandeurs : ${vars.map(v => esc(S.cat[v]?.label || v)).join(', ')}.</p>` : ''}</div>
-      <div>${citeBlock(`${c.organization} (${y}). ${c.name} [jeu de données]. Sailowtech Observatory. Licence ${c.license}. ${url}`, url)}</div></div>`;
+      ${vars.length ? `<p class="note">${L('Quantities: ', 'Grandeurs : ')}${vars.map(v => esc(S.cat[v]?.label || v)).join(', ')}.</p>` : ''}</div>
+      <div>${citeBlock(campCite(c, url), url)}</div></div>`;
   }
   const st = f.st, pos = posOf(st);
   return `<div class="cols2"><div><div class="meta">
       <div><span>Organisation</span><b>${esc(st.organization)}</b></div>
-      <div><span>Type</span><b>${st.kind === 'mobile' ? 'Station mobile' : 'Station fixe'}</b></div>
+      <div><span>Type</span><b>${st.kind === 'mobile' ? L('Mobile station', 'Station mobile') : L('Fixed station', 'Station fixe')}</b></div>
       ${pos ? `<div><span>Position</span><b>${(+pos[0]).toFixed(4)} N, ${(+pos[1]).toFixed(4)} E</b></div>` : ''}
-      ${st.elevation_m != null ? `<div><span>Altitude</span><b>${n0(st.elevation_m)} m</b></div>` : ''}
-      <div><span>En service depuis</span><b>${st.deployments.length ? fDate(st.deployments.map(d => d.started_at).sort()[0]) : '–'}</b></div>
-      <div><span>Cadence prévue</span><b>${st.interval_s >= 60 ? `${n0(st.interval_s / 60)} min` : `${st.interval_s} s`}</b></div>
+      ${st.elevation_m != null ? `<div><span>${L('Elevation', 'Altitude')}</span><b>${n0(st.elevation_m)} m</b></div>` : ''}
+      <div><span>${L('In service since', 'En service depuis')}</span><b>${st.deployments.length ? fDate(st.deployments.map(d => d.started_at).sort()[0]) : '–'}</b></div>
+      <div><span>${L('Planned rate', 'Cadence prévue')}</span><b>${st.interval_s >= 60 ? `${n0(st.interval_s / 60)} min` : `${st.interval_s} s`}</b></div>
       <div><span>Licence</span><b>${esc(st.license)}</b></div>
     </div>${st.description ? `<p>${esc(st.description)}</p>` : ''}
-    <p class="note">Grandeurs : ${varsOf(st).map(v => esc(S.cat[v].label)).join(', ') || 'aucune pour l’instant'}.</p></div>
-    <div>${citeBlock(`${st.organization} (${new Date().getFullYear()}). ${st.name}, mesures en continu [jeu de données]. Sailowtech Observatory. Licence ${st.license}. Consulté le ${fDate(Date.now())}. ${url}`, url)}</div></div>`;
+    <p class="note">${L('Quantities: ', 'Grandeurs : ')}${varsOf(st).map(v => esc(S.cat[v].label)).join(', ') || L('none yet', 'aucune pour l’instant')}.</p></div>
+    <div>${citeBlock(stCite(st, url), url)}</div></div>`;
 }
-const citeBlock = (text, url) => `<h3 class="h4">Citer ces données</h3><p class="cite">${esc(text)}</p>
-  <div class="row"><button data-copytext="${esc(text)}">Copier la citation</button></div>
-  <h3 class="h4">Adresse de cette fiche</h3><p><code class="url">${esc(url)}</code></p>`;
+const citeBlock = (text, url) => `<h3 class="h4">${L('Cite this data', 'Citer ces données')}</h3><p class="cite">${esc(text)}</p>
+  <div class="row"><button data-copytext="${esc(text)}">${L('Copy citation', 'Copier la citation')}</button></div>
+  <h3 class="h4">${L('Address of this page', 'Adresse de cette fiche')}</h3><p><code class="url">${esc(url)}</code></p>`;
 
 // ---------------------------------------------------------------- signalements (formulaire GitHub)
 const reportUrl = t => issueUrl('signalement.yml', { title: `[Signalement] ${t.name}`, cible: t.name, lien: ficheUrl(t) });
@@ -863,28 +886,27 @@ function renderCampaigns() {
     .sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''));
   $('#camps').innerHTML = list.map(c => `<tr>
     <td><b>${esc(c.name)}</b>${c.description ? `<br><span class="note">${esc(descShort(c.description))}</span>` : ''}</td>
-    <td data-l="Type">${KIND[c.kind]}</td><td data-l="Date">${startOf(c.id) ? fDate(startOf(c.id)) : ''}</td><td data-l="Organisation">${esc(c.organization)}</td><td data-l="Instrument">${esc(c.instrument)}</td><td data-l="Mesures">${n0(nOf(c.id))}</td>
-    <td><div class="row"><a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">Fiche</a><button data-open="${esc(c.id)}">Carte</button><button data-dl="${esc(c.id)}">CSV</button><button data-cite="${esc(c.id)}">Citer</button></div></td></tr>`).join('')
-    || `<tr><td colspan="7">Aucune campagne ne correspond.</td></tr>`;
+    <td data-l="Type">${KIND[c.kind]}</td><td data-l="Date">${startOf(c.id) ? fDate(startOf(c.id)) : ''}</td><td data-l="Organisation">${esc(c.organization)}</td><td data-l="Instrument">${esc(c.instrument)}</td><td data-l="${L('Measurements', 'Mesures')}">${n0(nOf(c.id))}</td>
+    <td><div class="row"><a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">${L('Details', 'Fiche')}</a><button data-open="${esc(c.id)}">${L('Map', 'Carte')}</button><button data-dl="${esc(c.id)}">CSV</button><button data-cite="${esc(c.id)}">${L('Cite', 'Citer')}</button></div></td></tr>`).join('')
+    || `<tr><td colspan="7">${L('No campaign matches.', 'Aucune campagne ne correspond.')}</td></tr>`;
 }
 async function download(cid) {
   const c = camp(cid);
   try {
     const R = await rows(cid);
     const q = s => /[",\n]/.test(s ?? '') ? `"${String(s).replace(/"/g, '""')}"` : (s ?? '');
-    const L = ['time_utc,lat,lon,depth_m,variable,value,unit,quality_flag,instrument_id'];
-    R.forEach(r => L.push([new Date(r.time).toISOString(), r.lat, r.lon, r.depth_m ?? '', r.variable, r.value, S.cat[r.variable]?.unit ?? '', r.quality_flag, q(r.instrument_id)].join(',')));
+    const out = ['time_utc,lat,lon,depth_m,variable,value,unit,quality_flag,instrument_id'];
+    R.forEach(r => out.push([new Date(r.time).toISOString(), r.lat, r.lon, r.depth_m ?? '', r.variable, r.value, S.cat[r.variable]?.unit ?? '', r.quality_flag, q(r.instrument_id)].join(',')));
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([L.join('\n')], { type: 'text/csv;charset=utf-8' }));
+    a.href = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = c.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').toLowerCase() + '.csv';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  } catch (e) { fail(e, 'Téléchargement impossible'); }
+  } catch (e) { fail(e, L('Download failed', 'Téléchargement impossible')); }
 }
 async function cite(cid) {
-  const c = camp(cid), y = (startOf(cid) || c.submitted_at || '').slice(0, 4);
-  const t = `${c.organization} (${y}). ${c.name} [jeu de données]. Sailowtech Observatory. Licence ${c.license}. ${location.origin}${location.pathname}`;
-  try { await navigator.clipboard.writeText(t); toast('Citation copiée'); } catch { prompt('Citation :', t); }
+  const t = campCite(camp(cid), `${location.origin}${location.pathname}`);
+  try { await navigator.clipboard.writeText(t); toast(L('Citation copied', 'Citation copiée')); } catch { prompt('Citation :', t); }
 }
 
 // ---------------------------------------------------------------- contribuer
@@ -896,17 +918,17 @@ const meta = () => ({
 });
 function renderContrib() { recompute(); renderPending(); }
 async function renderPending() {
-  const el = $('#pending'), all = `<p class="note"><a href="${repoUrl()}/pulls">Toutes les demandes d’ajout sur GitHub</a></p>`;
+  const el = $('#pending'), all = `<p class="note"><a href="${repoUrl()}/pulls">${L('All pull requests on GitHub', 'Toutes les demandes d’ajout sur GitHub')}</a></p>`;
   try {
     const P = await S.be.pending();
-    el.innerHTML = (P.length ? `<ul>${P.map(p => `<li><a href="${esc(p.url)}">${esc(p.title)}</a> <span class="note">proposée ${p.by ? `par @${esc(p.by)}, ` : ''}${fAgo(p.created_at)}</span></li>`).join('')}</ul>` : '<p class="note">Aucune contribution en attente.</p>') + all;
+    el.innerHTML = (P.length ? `<ul>${P.map(p => `<li><a href="${esc(p.url)}">${esc(p.title)}</a> <span class="note">${L('submitted', 'proposée')} ${p.by ? `${L('by', 'par')} @${esc(p.by)}, ` : ''}${fAgo(p.created_at)}</span></li>`).join('')}</ul>` : `<p class="note">${L('No contribution pending.', 'Aucune contribution en attente.')}</p>`) + all;
   } catch { el.innerHTML = all; }
 }
 function recompute() {
   const m = meta();
   if (!S.text.trim() && !m.name) {
     S.table = null; S.checks = [];
-    $('#checks').innerHTML = '<li class="c-info"><b>i</b><span>Remplissez le formulaire et ajoutez un fichier : les vérifications s’affichent ici.</span></li>';
+    $('#checks').innerHTML = `<li class="c-info"><b>i</b><span>${L('Fill in the form and add a file: the checks appear here.', 'Remplissez le formulaire et ajoutez un fichier : les vérifications s’affichent ici.')}</span></li>`;
     $('#preview').innerHTML = ''; $('#send').disabled = true; $('#sendnote').textContent = '';
     return;
   }
@@ -916,10 +938,10 @@ function recompute() {
   const R = S.table?.rows || [];
   $('#preview').innerHTML = R.length ? `<table><thead><tr><th>time_utc</th><th>lat</th><th>lon</th><th>depth_m</th><th>variable</th><th>value</th><th>unit</th></tr></thead><tbody>
     ${R.slice(0, 5).map(r => `<tr><td>${isNaN(r.time) ? '?' : esc(new Date(r.time).toISOString().replace('.000', ''))}</td><td>${esc(r.lat)}</td><td>${esc(r.lon)}</td><td>${esc(r.depth ?? '')}</td><td>${esc(r.variable)}</td><td>${esc(r.value)}</td><td>${esc(r.unit)}</td></tr>`).join('')}
-    </tbody></table><p class="note">Aperçu après conversion : 5 premières mesures sur ${n0(R.length)}.</p>` : '';
+    </tbody></table><p class="note">${L(`Preview after conversion: first 5 measurements out of ${n0(R.length)}.`, `Aperçu après conversion : 5 premières mesures sur ${n0(R.length)}.`)}</p>` : '';
   const errs = S.checks.filter(c => c.level === 'err').length;
   $('#send').disabled = !!errs || !R.length;
-  $('#sendnote').textContent = errs ? `${errs} erreur${errs > 1 ? 's' : ''} à corriger avant l’envoi.` : S.checks.some(c => c.level === 'warn') ? 'Les avertissements seront visibles par le validateur.' : '';
+  $('#sendnote').textContent = errs ? L(`${errs} error${errs > 1 ? 's' : ''} to fix before sending.`, `${errs} erreur${errs > 1 ? 's' : ''} à corriger avant l’envoi.`) : S.checks.some(c => c.level === 'warn') ? L('The validator will see the warnings.', 'Les avertissements seront visibles par le validateur.') : '';
 }
 const checksHTML = C => C.map(c => `<li class="c-${c.level}"><b aria-label="${c.level}">${ICON[c.level]}</b><span>${esc(c.text)}</span></li>`).join('');
 function clearForm() {
@@ -937,30 +959,44 @@ async function send() {
     lat: $('#f-lat').value.trim(), lon: $('#f-lon').value.trim(), profondeur: $('#f-depth').value.trim() };
   let url = issueUrl('contribution.yml', f), how;
   const full = issueUrl('contribution.yml', { ...f, donnees: '```csv\n' + S.text.trim() + '\n```' });
-  if (full.length <= 7500) { url = full; how = 'Le fichier est déjà dans le formulaire : vérifiez, puis cliquez sur <b>Create</b>.'; }
-  else if (S.file) how = `Glissez votre fichier <b>${esc(S.file.name)}</b> dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.`;
+  // le formulaire GitHub est en français : on cite le nom de son champ tel quel
+  if (full.length <= 7500) { url = full; how = L('The file is already in the form: check it, then click <b>Create</b>.', 'Le fichier est déjà dans le formulaire : vérifiez, puis cliquez sur <b>Create</b>.'); }
+  else if (S.file) how = L(`Drag your file <b>${esc(S.file.name)}</b> into the “Fichier de mesures” field, then click <b>Create</b>.`, `Glissez votre fichier <b>${esc(S.file.name)}</b> dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.`);
   else {
-    try { await navigator.clipboard.writeText(S.text); how = 'Le contenu est copié : collez-le (Ctrl+V) dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.'; }
-    catch { how = 'Copiez votre contenu dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.'; }
+    try { await navigator.clipboard.writeText(S.text); how = L('The content is copied: paste it (Ctrl+V) into the “Fichier de mesures” field, then click <b>Create</b>.', 'Le contenu est copié : collez-le (Ctrl+V) dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.'); }
+    catch { how = L('Copy your content into the “Fichier de mesures” field, then click <b>Create</b>.', 'Copiez votre contenu dans le champ « Fichier de mesures », puis cliquez sur <b>Create</b>.'); }
   }
   window.open(url, '_blank', 'noopener');
   $('#howto').hidden = false;
-  $('#howto').innerHTML = `<b>Le formulaire GitHub s’ouvre dans un nouvel onglet.</b>
+  $('#howto').innerHTML = L(`<b>The GitHub form opens in a new tab.</b>
+    <ol><li>Sign in to GitHub if needed (free account).</li><li>${how}</li>
+    <li>A bot checks the file again and replies on the page in about a minute. If it finds a problem, edit the page: the check runs again.</li>
+    <li>A validator from the team reviews it. Once accepted, the campaign appears on the map.</li></ol>
+    <p class="note">Nothing opened? <a href="${esc(url)}" target="_blank" rel="noopener">Open the form</a>.</p>`,
+    `<b>Le formulaire GitHub s’ouvre dans un nouvel onglet.</b>
     <ol><li>Connectez-vous à GitHub si besoin (compte gratuit).</li><li>${how}</li>
     <li>Un robot revérifie le fichier et répond sur la page en une minute environ. S’il trouve un problème, modifiez la page : la vérification se relance.</li>
     <li>Un validateur de l’équipe relit. Une fois acceptée, la campagne apparaît sur la carte.</li></ol>
-    <p class="note">Rien ne s’est ouvert ? <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir le formulaire</a>.</p>`;
+    <p class="note">Rien ne s’est ouvert ? <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir le formulaire</a>.</p>`);
 }
 
 // ---------------------------------------------------------------- pages fixes
 function renderStatic() {
   document.querySelectorAll('a.repo').forEach(e => { e.href = `${repoUrl()}/${e.dataset.path}`.replace(/\/$/, ''); });
   $('#ghlink').href = repoUrl();
-  const SPEC = [['time_utc', 'Date et heure UTC, ISO 8601', '2026-07-14T08:40:00Z'], ['lat, lon', 'Degrés décimaux WGS84', '46.4880, 6.6300'], ['depth_m', 'Profondeur en mètres, vide pour la surface', '12.5'], ['variable', 'Nom standard, voir le tableau suivant', 'temperature'], ['value', 'Nombre', '21.84'], ['unit', 'Unité du catalogue', '°C'], ['instrument_id', 'Identifiant de l’appareil (facultatif)', 'CTD-SLT-01']];
+  const SPEC = [['time_utc', L('UTC date and time, ISO 8601', 'Date et heure UTC, ISO 8601'), '2026-07-14T08:40:00Z'], ['lat, lon', L('Decimal degrees, WGS84', 'Degrés décimaux WGS84'), '46.4880, 6.6300'], ['depth_m', L('Depth in metres, empty for the surface', 'Profondeur en mètres, vide pour la surface'), '12.5'], ['variable', L('Standard name, see the next table', 'Nom standard, voir le tableau suivant'), 'temperature'], ['value', L('Number', 'Nombre'), '21.84'], ['unit', L('Catalogue unit', 'Unité du catalogue'), '°C'], ['instrument_id', L('Device identifier (optional)', 'Identifiant de l’appareil (facultatif)'), 'CTD-SLT-01']];
   $('#spec').innerHTML = SPEC.map(r => `<tr><td><code>${r[0]}</code></td><td>${r[1]}</td><td><code>${r[2]}</code></td></tr>`).join('');
-  $('#vars').innerHTML = Object.values(S.cat).map(v => `<tr><td><code>${esc(v.name)}</code></td><td>${esc(v.label)}</td><td>${esc(v.unit)}</td><td>${v.min_value ?? ''} à ${v.max_value ?? ''}</td></tr>`).join('');
+  $('#vars').innerHTML = Object.values(S.cat).map(v => `<tr><td><code>${esc(v.name)}</code></td><td>${esc(v.label)}</td><td>${esc(v.unit)}</td><td>${v.min_value ?? ''} ${L('to', 'à')} ${v.max_value ?? ''}</td></tr>`).join('');
   const b = dataBase();
-  $('#api').textContent = `# Campagnes et stations, avec la liste de leurs fichiers
+  $('#api').textContent = L(`# Campaigns and stations, with the list of their files
+${b}index.json
+
+# Measurements of a campaign (standard format)
+${b}campaigns/<id>/data.csv
+
+# Measurements of a station: one file per month, with quality flag
+${b}stations/<station>/<YYYY-MM>.csv
+`, `# Campagnes et stations, avec la liste de leurs fichiers
 ${b}index.json
 
 # Mesures d'une campagne (format standard)
@@ -968,7 +1004,7 @@ ${b}campaigns/<id>/data.csv
 
 # Mesures d'une station : un fichier par mois, avec drapeau qualité
 ${b}stations/<station>/<AAAA-MM>.csv
-
+`) + `
 # Python
 import pandas as pd, requests
 index = requests.get("${b}index.json").json()
@@ -984,7 +1020,7 @@ function route() {
   document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   S.view = v;
   document.body.dataset.view = v;
-  if (v === 'lieu') { if (was !== 'lieu') window.scrollTo(0, 0); siteKey = null; renderSitePage().catch(e => fail(e, 'Lieu')); return; }
+  if (v === 'lieu') { if (was !== 'lieu') window.scrollTo(0, 0); siteKey = null; renderSitePage().catch(e => fail(e, L('Site', 'Lieu'))); return; }
   if (was === 'lieu') { $('#v-lieu').innerHTML = ''; siteKey = null; S.lmap = null; document.title = 'Sailowtech Observatory'; }
   if (v === 'fiche') {
     if (was !== 'fiche') { $('#panel').innerHTML = ''; window.scrollTo(0, 0); }
@@ -998,7 +1034,7 @@ function renderAll() {
   renderHeader(); renderCampSelect(); renderSpanSelect(); renderMap(!S.fitted); S.fitted = true;
   renderPanel(); renderCampaigns(); renderContrib(); renderStationsPage();
   if (S.view === 'fiche') { ficheKey = null; renderFiche(); }
-  if (S.view === 'lieu') { siteKey = null; renderSitePage().catch(e => fail(e, 'Lieu')); }
+  if (S.view === 'lieu') { siteKey = null; renderSitePage().catch(e => fail(e, L('Site', 'Lieu'))); }
 }
 async function reload() {
   S.cache.clear();
@@ -1006,8 +1042,18 @@ async function reload() {
   renderAll();
 }
 
+// Changement de langue : tout ce qui est écrit par le script est redessiné (la carte garde son cadrage)
+function relang() {
+  texts();
+  Obs.catLabels(S.cat);
+  renderStatic();
+  renderAll();
+  if (S.view === 'carte') resizeCharts($('#panel'));
+}
 function wire() {
   addEventListener('hashchange', route);
+  $('#lang').addEventListener('click', () => Obs.setLang(Obs.lang() === 'fr' ? 'en' : 'fr'));
+  Obs.onLang(relang);
   $('#f-span').addEventListener('change', e => {   // on reste au même endroit
     S.span = e.target.value;
     if (S.sel && !selInSpan()) { S.sel = null; $('#f-camp').value = 'all'; renderPanel(); }
@@ -1031,7 +1077,7 @@ function wire() {
     const f = e.target.files[0]; if (!f) return;
     S.file = f; S.text = await f.text();
     $('#f-csv').value = S.text.length < 200000 ? S.text : '';
-    $('#filenote').textContent = `${f.name} chargé (${n0(f.size / 1024)} ko).`;
+    $('#filenote').textContent = L(`${f.name} loaded (${n0(f.size / 1024)} kB).`, `${f.name} chargé (${n0(f.size / 1024)} ko).`);
     recompute();
   });
   $('#clear').addEventListener('click', clearForm);
@@ -1048,8 +1094,8 @@ function wire() {
       const [k, id] = d.report.split(':'), st = k === 'station' && permSt(id), c = k === 'campaign' && camp(id);
       window.open(reportUrl(st ? { kind: 'station', id, slug: st.slug, name: st.name } : { kind: 'campaign', id, name: c.name }), '_blank', 'noopener');
     }
-    else if (d.copylink) { const f = parseFiche(); const u = ficheUrl(targetOf(f)); try { await navigator.clipboard.writeText(u); toast('Lien copié'); } catch { prompt('Lien :', u); } }
-    else if (d.copytext) { try { await navigator.clipboard.writeText(d.copytext); toast('Copié'); } catch { prompt('Texte :', d.copytext); } }
+    else if (d.copylink) { const f = parseFiche(); const u = ficheUrl(targetOf(f)); try { await navigator.clipboard.writeText(u); toast(L('Link copied', 'Lien copié')); } catch { prompt(L('Link:', 'Lien :'), u); } }
+    else if (d.copytext) { try { await navigator.clipboard.writeText(d.copytext); toast(L('Copied', 'Copié')); } catch { prompt(L('Text:', 'Texte :'), d.copytext); } }
     else if (d.station) openStation(d.station);
     else if (d.sdl) downloadStation(d.sdl);
     else if (d.scite) citeStation(d.scite);
@@ -1068,7 +1114,7 @@ async function boot() {
     S.be = await createBackend();
     $('#demo').hidden = S.be.mode !== 'demo';
     document.body.classList.toggle('has-demo', S.be.mode === 'demo');
-    S.cat = Object.fromEntries((await S.be.catalogue()).map(v => [v.name, v]));
+    S.cat = Obs.catLabels(Object.fromEntries((await S.be.catalogue()).map(v => [v.name, v])));
     S.zones = await S.be.zones();
     S.map = createMap($('#map'), CONFIG, select, () => renderMap(false));
     renderStatic();
@@ -1079,7 +1125,7 @@ async function boot() {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   } catch (e) {
     console.error(e);
-    $('#panel').innerHTML = `<h2>Chargement impossible</h2><p>${esc(e.message || e)}</p><p class="note">Vérifiez DATA_URL dans js/config.js, et que la publication du dépôt de données a réussi (onglet Actions sur GitHub).</p>`;
+    $('#panel').innerHTML = `<h2>${L('Loading failed', 'Chargement impossible')}</h2><p>${esc(e.message || e)}</p><p class="note">${L('Check DATA_URL in js/config.js, and that the data repository’s publication succeeded (Actions tab on GitHub).', 'Vérifiez DATA_URL dans js/config.js, et que la publication du dépôt de données a réussi (onglet Actions sur GitHub).')}</p>`;
   }
 }
 boot();

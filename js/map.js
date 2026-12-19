@@ -133,22 +133,24 @@ const Bathy = L.GridLayer.extend({
 // en charge pour chaque niveau traversé pendant un zoom. On ne charge donc les tuiles qu'à la fin du zoom
 // (updateWhenZooming: false) et on garde moins de tuiles hors de l'écran.
 const TILE = { updateWhenZooming: false, keepBuffer: 2 };
+// Textes des fonds de carte : dans la langue choisie au chargement de la page (Leaflet occupe déjà le nom L)
+const T = Obs.L || ((en, fr) => fr);
 const lakeBase = () => L.layerGroup([
-  L.tileLayer(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { ...TILE, maxZoom: 16, zIndex: 1, attribution: 'Fond © Esri' }),
+  L.tileLayer(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { ...TILE, maxZoom: 16, zIndex: 1, attribution: T('Basemap © Esri', 'Fond © Esri') }),
   new Bathy({ ...TILE, maxZoom: 16, maxNativeZoom: 13,   // au-delà du zoom 13, tuiles agrandies : relief lisse, rien à retélécharger
     zIndex: 2, bounds: [[45.8, 5.9], [47.9, 10.6]],
-    attribution: 'Relief du lac : swissBATHY3D © <a href="https://www.swisstopo.admin.ch">swisstopo</a>' }),
+    attribution: T('Lake relief: swissBATHY3D ©', 'Relief du lac : swissBATHY3D ©') + ' <a href="https://www.swisstopo.admin.ch">swisstopo</a>' }),
   L.tileLayer(ESRI + 'World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { ...TILE, maxZoom: 16, zIndex: 3 })
 ]);
 const SWISSTOPO = { maxZoom: 18, attribution: '© <a href="https://www.swisstopo.admin.ch">swisstopo</a>' };
 const BASES = {
-  'Fond gris et relief du lac': lakeBase,
-  ...(FROM_FILE ? {} : { 'Plan (OpenStreetMap)': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>' }] }),
-  'Carte nationale (swisstopo)': ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg', SWISSTOPO],
-  'Carte nationale grise (swisstopo)': ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg', SWISSTOPO],
-  'Fond gris (Esri)': ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    { maxZoom: 16, attribution: 'Fond © Esri' }]
+  [T('Grey basemap and lake relief', 'Fond gris et relief du lac')]: lakeBase,
+  ...(FROM_FILE ? {} : { [T('Street map (OpenStreetMap)', 'Plan (OpenStreetMap)')]: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { maxZoom: 19, attribution: `© <a href="https://www.openstreetmap.org/copyright">${T('OpenStreetMap contributors', 'contributeurs OpenStreetMap')}</a>` }] }),
+  [T('National map (swisstopo)', 'Carte nationale (swisstopo)')]: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg', SWISSTOPO],
+  [T('Grey national map (swisstopo)', 'Carte nationale grise (swisstopo)')]: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg', SWISSTOPO],
+  [T('Grey basemap (Esri)', 'Fond gris (Esri)')]: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 16, attribution: T('Basemap © Esri', 'Fond © Esri') }]
 };
 
 // Dégradé bleu-vert → jaune → orange, t entre 0 et 1

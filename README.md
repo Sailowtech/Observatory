@@ -1,151 +1,172 @@
 # Sailowtech Observatory
 
-Site de données ouvertes de Sailowtech : les mesures du Léman (CTD, Open CO2, station météo,
-bateau autonome) et celles de partenaires, vérifiées, cartographiées et téléchargeables.
+Sailowtech's open-data site: measurements from Lake Geneva (CTD, Open CO2, weather station,
+autonomous boat) and from partners, checked, mapped and downloadable.
 
-- **Carte** : profils CTD, trajets du bateau colorés selon la mesure, stations avec leur dernière valeur.
-- **Stations en continu** : historique des instruments et de leurs étalonnages, contrôle qualité,
-  courbes sur 24 h, 7 jours, 30 jours ou 1 an.
-- **Graphiques** : profils en profondeur (avec détection de la thermocline), séries temporelles.
-- **Contribuer** : on dépose un CSV (format standard ou export de la CTD Sailowtech), le site le
-  vérifie, puis ouvre le formulaire GitHub déjà rempli. Un validateur relit avant publication.
-- **Une fiche par jeu de données**, avec son adresse propre (`#fiche/campagne/<id>`,
-  `#fiche/station/<nom-court>`) : onglets Graphique, Données, Télécharger, Reproduire (instrument,
-  étalonnage, fichier d'origine, vérifications, code utilisé) et Informations (citation).
-- **Signaler un problème** : chaque fiche ouvre un formulaire GitHub prérempli.
+- **Map**: CTD profiles, boat tracks coloured by the measured value, lab samples, stations with
+  their latest value, and monitored sites that group the measurements taken in the same place.
+- **Continuous stations**: history of the instruments and their calibrations, quality control,
+  charts over 24 h, 7 days, 30 days or 1 year.
+- **Charts**: depth profiles (with thermocline detection), time series, profiles of a site over time,
+  sample comparisons.
+- **Contribute**: you drop a CSV (standard format or Sailowtech CTD export), the site checks it,
+  then opens the GitHub form already filled in. A validator reviews it before publication.
+- **One page per dataset**, with its own address (`#fiche/campagne/<id>`,
+  `#fiche/station/<short-name>`): Chart, Data, Download, Reproduce (instrument, calibration,
+  original file, checks, code used) and Information (citation) tabs.
+- **Report a problem**: each dataset page opens a prefilled GitHub form.
+- **English or French**: English by default, the EN / FR button in the header switches the
+  interface (the choice is remembered in the browser). Campaign and site names and descriptions
+  stay in the language their author wrote them in.
 
-## Comment c'est construit
+## How it is built
 
-Deux dépôts, tout sur GitHub, sans serveur ni base de données :
+Two repositories, everything on GitHub, no server and no database:
 
 ```
-Sailowtech/Observatory       le code du site          ──► GitHub Pages : sailowtech.github.io/Observatory/
-Sailowtech/Observatory-data  les données (CSV, JSON)  ──► GitHub Pages : sailowtech.github.io/Observatory-data/
-                              formulaires, Actions          (index.json et fichiers, lus par le site)
+Sailowtech/Observatory       the site's code          ──► GitHub Pages: sailowtech.github.io/Observatory/
+Sailowtech/Observatory-data  the data (CSV, JSON)     ──► GitHub Pages: sailowtech.github.io/Observatory-data/
+                              forms, Actions                (index.json and files, read by the site)
 ```
 
-- Les **droits** se règlent par dépôt : les validateurs écrivent dans les données, pas dans le site.
-- **Une contribution** = une issue (formulaire) → un robot vérifie et ouvre une pull request →
-  un validateur accepte → les données sont publiées une minute après.
-- **Une station** (Raspberry Pi) pousse ses mesures dans le dépôt de données toutes les heures, avec
-  une clé de déploiement limitée à ce dépôt.
-- Les **vérifications** utilisent le même code (`js/csv.js` de ce dépôt) sur le site et dans les
-  Actions du dépôt de données.
+- **Permissions** are set per repository: validators write to the data, not to the site.
+- **A contribution** = an issue (form) → a bot checks it and opens a pull request →
+  a validator accepts → the data are published a minute later.
+- **A station** (Raspberry Pi) pushes its measurements to the data repository every hour, with
+  a deploy key limited to that repository.
+- The **checks** use the same code (`js/csv.js` in this repository) on the site and in the
+  data repository's Actions.
 
-Le fonctionnement du dépôt de données est décrit dans son propre README.
+How the data repository works is described in its own README.
 
-| Dossier | Contenu |
+| Folder | Content |
 |---|---|
-| `index.html`, `css/` | les pages |
-| `js/app.js` | pages Carte, Stations, Campagnes, Contribuer, Données, et les fiches |
-| `js/csv.js` | lecture des fichiers (format standard et export CTD), vérifications, moyennes ; aussi utilisé par les Actions du dépôt de données |
-| `js/map.js`, `js/charts.js` | carte (Leaflet ; par défaut fond gris Esri avec le relief du lac swissBATHY3D recoloré) et graphiques (Plotly) |
-| `js/data.js` | lecture des données publiées, liens vers les formulaires GitHub |
-| `js/demo.js`, `js/demo-stations.js` | mode démo : données d'exemple, quand `DATA_URL` est vide |
-| `js/config.js` | adresse des données, dépôts, vue de départ de la carte |
-| `tools/station_upload.py` | script à faire tourner sur l'appareil d'une station |
+| `index.html`, `css/` | the pages |
+| `js/app.js` | Map, Stations, Campaigns, Contribute and Data pages, dataset pages and site pages |
+| `js/i18n.js` | language switch (English by default, French); `L('English', 'Français')` in the scripts |
+| `js/csv.js` | file reading (standard format and CTD export), checks, averages; also used by the data repository's Actions |
+| `js/map.js`, `js/charts.js` | map (Leaflet; by default an Esri grey basemap with the recoloured swissBATHY3D lake relief) and charts (Plotly) |
+| `js/data.js` | reading the published data, links to the GitHub forms |
+| `js/demo.js`, `js/demo-stations.js` | demo mode: sample data, when `DATA_URL` is empty |
+| `js/config.js` | data address, repositories, initial map view |
+| `tools/station_upload.py` | script to run on a station's device |
+| `.github/workflows/deploy.yml` | publishes the site on GitHub Pages at each push to `main` |
 
-Pas d'étape de compilation : on modifie les fichiers et on pousse.
+No build step: edit the files and push.
 
-## Lancer en local
+### Translating
 
-Double-cliquer sur `index.html` suffit (une connexion internet est nécessaire pour la carte et les
-bibliothèques). Tant que `DATA_URL` est vide dans `js/config.js`, le site tourne en **mode démo**.
+- In `index.html`: one element per language, the other is hidden by the CSS
+  (`<p data-l="en">…</p><p data-l="fr">…</p>`), or, for a short text, an option or an attribute,
+  the English text in the element and the French one in `data-fr`, `data-fr-placeholder`,
+  `data-fr-aria-label`…
+- In the scripts: `L('English text', 'Texte français')`.
+- Quantity names come from the data repository's `variables.json` (in French); their English
+  names are in `js/i18n.js` (`VAR_EN`), as are the English names of the known zones (`ZONE_EN`).
+- The checks in `js/csv.js` follow the site's language; run by the data repository's bot, they
+  stay in French, like the GitHub forms.
 
-Les scripts sont des scripts classiques (pas des modules ES) chargés dans l'ordre par `index.html` ;
-chacun publie ses fonctions dans l'objet global `Obs`.
+## Running locally
 
-## Mise en ligne (une seule fois)
+Double-clicking `index.html` is enough (an internet connection is needed for the map and the
+libraries). As long as `DATA_URL` is empty in `js/config.js`, the site runs in **demo mode**.
 
-Avec une organisation GitHub gratuite, Pages ne marche que pour des dépôts **publics**. Les deux
-dépôts doivent donc être publics, ce qui convient à des données ouvertes.
+The scripts are classic scripts (not ES modules), loaded in order by `index.html`;
+each one publishes its functions in the global `Obs` object.
 
-### 1. Le site
+## Going online (once)
 
-1. Dépôt `Sailowtech/Observatory` public (*Settings > General > Change visibility*).
-2. **Settings > Pages** : *Deploy from a branch*, branche `main`, dossier `/ (root)`.
-3. Le site est en ligne à `https://sailowtech.github.io/Observatory/` (attention à la majuscule :
-   l'adresse suit le nom du dépôt). Un nom de domaine (par exemple `data.sailowtech.ch`) peut
-   s'ajouter dans la même page.
+With a free GitHub organisation, Pages only works for **public** repositories. Both
+repositories must therefore be public, which suits open data.
 
-### 2. Les données
+### 1. The site
 
-1. Créer le dépôt public `Sailowtech/Observatory-data` et y pousser le dossier `Observatory-data`.
-2. Suivre la partie « Mise en route » de son README : Pages par les Actions, droits du robot,
-   protection de `main`, équipe des validateurs.
-3. Dans `js/config.js` de ce dépôt-ci : `DATA_URL: 'https://sailowtech.github.io/Observatory-data/'`,
-   puis pousser. Le site quitte le mode démo.
+1. `Sailowtech/Observatory` repository public (*Settings > General > Change visibility*).
+2. **Settings > Pages**: *Source* = **GitHub Actions**. The `deploy.yml` workflow then publishes
+   the site at each push to `main`.
+3. The site is online at `https://sailowtech.github.io/Observatory/` (mind the capital letter:
+   the address follows the repository name). A domain name (for example `data.sailowtech.ch`) can
+   be added on the same page.
 
-## Les stations
+### 2. The data
 
-Le dossier d'une station dans le dépôt de données : `stations/<nom-court>/station.json` (position,
-instruments, étalonnages) et `stations/<nom-court>/data/AAAA-MM.csv` (mesures brutes).
+1. Create the public `Sailowtech/Observatory-data` repository and push the `Observatory-data` folder to it.
+2. Follow the "Setup" part of its README: Pages through Actions, bot permissions,
+   protection of `main`, validators team.
+3. In this repository's `js/config.js`: `DATA_URL: 'https://sailowtech.github.io/Observatory-data/'`,
+   then push. The site leaves demo mode.
 
-Sur l'appareil :
+## Stations
 
-1. Créer une clé SSH : `ssh-keygen -t ed25519 -f ~/.ssh/observatory_station -N ""`.
-2. Dans le dépôt de données sur GitHub, **Settings > Deploy keys > Add deploy key** : coller
-   `~/.ssh/observatory_station.pub`, cocher **Allow write access**. Une clé par station : si
-   l'appareil est perdu, on supprime sa clé et rien d'autre n'est touché.
-3. Cloner le dépôt de données avec cette clé :
+A station's folder in the data repository: `stations/<short-name>/station.json` (position,
+instruments, calibrations) and `stations/<short-name>/data/YYYY-MM.csv` (raw measurements).
+
+On the device:
+
+1. Create an SSH key: `ssh-keygen -t ed25519 -f ~/.ssh/observatory_station -N ""`.
+2. In the data repository on GitHub, **Settings > Deploy keys > Add deploy key**: paste
+   `~/.ssh/observatory_station.pub`, tick **Allow write access**. One key per station: if
+   the device is lost, its key is deleted and nothing else is affected.
+3. Clone the data repository with this key:
    `GIT_SSH_COMMAND="ssh -i ~/.ssh/observatory_station" git clone git@github.com:Sailowtech/Observatory-data.git`
-4. Copier `tools/station_upload.py` et `tools/station.env.example` (renommé `station.env`, à
-   remplir), écrire la fonction `read_sensors()` pour ses capteurs, puis :
+4. Copy `tools/station_upload.py` and `tools/station.env.example` (renamed `station.env`, to
+   fill in), write the `read_sensors()` function for your sensors, then:
 
    ```
-   python3 station_upload.py --test   # ajoute une mesure simulée et l'envoie
-   python3 station_upload.py          # en boucle ; à lancer au démarrage (systemd ou cron @reboot)
+   python3 station_upload.py --test   # adds a simulated measurement and sends it
+   python3 station_upload.py          # loops; start it at boot (systemd or cron @reboot)
    ```
 
-Les mesures sont écrites sur l'appareil toutes les 10 minutes et envoyées toutes les heures. Sans
-réseau, elles attendent et partent au retour de la connexion. Le contrôle qualité est fait à la
-publication : **4 mauvais** hors de la plage plausible, **3 douteux** saut brutal ou même valeur
-6 fois de suite (capteur bloqué), **1 bon** sinon. Un validateur écarte une période entière depuis
-la fiche de la station (*Écarter une période*), ce qui modifie `flags.csv` sur GitHub.
+Measurements are written on the device every 10 minutes and sent every hour. Without a
+network, they wait and leave when the connection is back. Quality control is done at
+publication: **4 bad** outside the plausible range, **3 doubtful** sudden jump or the same value
+6 times in a row (stuck sensor), **1 good** otherwise. A validator sets a whole period aside from
+the station's page (*Set a period aside*), which edits `flags.csv` on GitHub.
 
-## Le format des données
+## Data format
 
-Une ligne par mesure (format « long »), séparateur `,` ou `;` :
+One row per measurement ("long" format), `,` or `;` separator:
 
 ```
 time_utc,lat,lon,depth_m,variable,value,unit,instrument_id
 2026-07-14T08:40:00Z,46.4880,6.6300,12.5,temperature,21.84,°C,CTD-SLT-01
 ```
 
-- `time_utc` toujours en UTC ; `lat`, `lon` en degrés décimaux ; `depth_m` vide pour la surface.
-- `variable` et `unit` doivent correspondre au catalogue (`variables.json` du dépôt de données) :
+- `time_utc` always in UTC; `lat`, `lon` in decimal degrees; `depth_m` empty for the surface.
+- `variable` and `unit` must match the catalogue (`variables.json` in the data repository):
   `temperature` °C, `oxygen` µmol/L, `conductivity` µS/cm, `salinity` PSU, `tds` ppm,
-  `chlorophyll` µg/L, `co2` ppm, `air_temperature` °C, `wind_speed` m/s, `air_pressure` hPa, `humidity` %.
-- L'export CSV de l'interface de la CTD est reconnu tel quel. Si la position n'a pas été saisie,
-  on la donne dans le formulaire.
-- **La CTD n'a pas encore de capteur de pression** : sans profondeur, ses mesures s'affichent en
-  fonction du temps.
+  `chlorophyll` µg/L, `co2` ppm, `air_temperature` °C, `wind_speed` m/s, `air_pressure` hPa, `humidity` %,
+  and PFAS compounds in ng/g for lab samples (`pfos`, `pfoa`…).
+- The CSV export of the CTD interface is recognised as is. If the position was not entered,
+  it is given in the form.
+- **The CTD does not have a pressure sensor yet**: without depth, its measurements are shown
+  against time.
 
-Drapeau qualité : 1 bon, 3 douteux, 4 mauvais.
+Quality flag: 1 good, 3 doubtful, 4 bad.
 
-## Lire les données par programme
+## Reading the data in code
 
-Tout est en fichiers, sans compte ni clé :
+Everything is plain files, no account or key needed:
 
 ```python
 import pandas as pd, requests
 
 BASE = "https://sailowtech.github.io/Observatory-data/"
-index = requests.get(BASE + "index.json").json()          # campagnes, stations, catalogue
+index = requests.get(BASE + "index.json").json()          # campaigns, stations, catalogue
 
 c = index["campaigns"][0]
 df = pd.read_csv(BASE + f"campaigns/{c['id']}/data.csv")
 
-st = index["stations"][0]                                  # un fichier par mois
+st = index["stations"][0]                                  # one file per month
 s = pd.concat(pd.read_csv(BASE + f"stations/{st['slug']}/{m}.csv") for m in st["months"])
 s = s[s.quality_flag == 1]
 ```
 
-## Plus tard
+## Later
 
-- Un DOI par version des données via Zenodo, relié au dépôt de données.
-- Le dépôt directement depuis le site, sans passer par le formulaire GitHub : une petite fonction
-  en ligne (Cloudflare Workers) et une GitHub App limitée au dépôt de données.
-- Le bateau autonome : découper ses sorties en missions et les tracer comme des trajets.
-- Alertes quand une station se tait depuis plus de quelques heures.
-- Export NetCDF pour Datalakes (Eawag).
+- A DOI per data version through Zenodo, linked to the data repository.
+- Submitting directly from the site, without the GitHub form: a small online function
+  (Cloudflare Workers) and a GitHub App limited to the data repository.
+- The autonomous boat: split its outings into missions and draw them as tracks.
+- Alerts when a station has been silent for more than a few hours.
+- NetCDF export for Datalakes (Eawag).
