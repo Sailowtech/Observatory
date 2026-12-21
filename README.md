@@ -171,3 +171,12 @@ s = s[s.quality_flag == 1]
 - The autonomous boat: split its outings into missions and draw them as tracks.
 - Alerts when a station has been silent for more than a few hours.
 - NetCDF export for Datalakes (Eawag).
+
+## Licence
+
+The code of this site is under the [MIT licence](LICENSE): free to reuse, modify and redistribute,
+keeping the copyright notice. Not covered: the Sailowtech logo (`img/logo-sailowtech.png`), which
+remains the association's; the libraries loaded from their own servers (Leaflet, BSD-2-Clause;
+Plotly, MIT); and the base maps (Esri, swisstopo, OpenStreetMap contributors), which follow their
+providers' terms. The data shown come from [Observatory-data](https://github.com/Sailowtech/Observatory-data),
+each dataset under its own licence.
