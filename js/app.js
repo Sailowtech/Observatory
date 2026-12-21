@@ -950,7 +950,7 @@ const meta = () => ({
   instrument: $('#f-instr').value.trim(), serial_number: $('#f-serial').value.trim() || null,
   calibration_date: $('#f-calib').value || null, license: $('#f-lic').value, description: $('#f-desc').value.trim() || null
 });
-function renderContrib() { recompute(); pcheck(); renderPending(); }
+function renderContrib() { recompute(); loadPick(); renderPending(); }
 async function renderPending() {
   const el = $('#pending'), all = `<p class="note"><a href="${repoUrl()}/pulls">${L('All pull requests on GitHub', 'Toutes les demandes d’ajout sur GitHub')}</a></p>`;
   try {
@@ -1019,10 +1019,10 @@ async function send() {
 // formulaire GitHub plancton.yml déjà rempli. Le robot du dépôt de données (tools/import/plankton.py)
 // refait la lecture, compte les organismes et vérifie les classes.
 const ECOTAXA = 'https://ecotaxa.obs-vlfr.fr/';
-const PFIELDS = ['p-name', 'p-org', 'p-proj', 'p-samples', 'p-label', 'p-lic', 'p-desc'];
+const PFIELDS = ['p-name', 'p-org', 'p-label', 'p-lic', 'p-desc'];
 const pmeta = () => ({
   name: $('#p-name').value.trim(), organization: $('#p-org').value.trim(), project: $('#p-proj').value.replace(/\D/g, ''),
-  patterns: $('#p-samples').value.split('\n').map(l => l.trim().replace(/^[-*•]\s+/, '').replace(/`/g, '').trim()).filter(Boolean),
+  patterns: S.pgroups?.get($('#p-pick').value)?.patterns || [],
   label: $('#p-label').value.trim(), license: $('#p-lic').value, description: $('#p-desc').value.trim()
 });
 const ecoMatch = (name, pats) => {
@@ -1041,10 +1041,44 @@ async function eco(path, body) {
 const ecoProject = p => {
   S.eco ??= new Map();
   if (!S.eco.has(p)) S.eco.set(p, Promise.all([eco(`projects/${p}`), eco(`samples/search?project_ids=${p}&id_pattern=`)])
-    .then(([pr, samples]) => ({ title: pr.title, samples }))
+    .then(async ([pr, samples]) => {
+      const stats = {};
+      for (let i = 0; i < samples.length; i += 100)
+        for (const x of await eco('sample_set/taxo_stats?sample_ids=' + samples.slice(i, i + 100).map(s => s.sampleid).join(','))) stats[x.sample_id] = x;
+      return { title: pr.title, samples, stats };
+    })
     .catch(e => { S.eco.delete(p); throw e; }));
   return S.eco.get(p);
 };
+// Échantillons déjà publiés (toutes les campagnes de plancton de ce projet)
+const ecoPublished = p => new Set(S.camps.filter(c => c.kind === 'plankton' && +(c.ecotaxa?.project) === +p).flatMap(c => (c.samples || []).map(x => x.ecotaxa_sample)));
+// Une sortie = les échantillons qui ont le même début de nom (Kilian sample 1_1, 2_1… -> « Kilian sample »)
+const ecoStem = n => n.replace(/\d+([_-]\d+)*$/, '').replace(/(^|[_\s-])[A-Z]$/, '$1') || n;
+let pickSeq = 0;
+async function loadPick() {
+  const seq = ++pickSeq, sel = $('#p-pick'), keep = sel.value, p = $('#p-proj').value.replace(/\D/g, '');
+  const opt = (v, t, dis) => `<option value="${esc(v)}"${dis ? ' disabled' : ''}>${esc(t)}</option>`;
+  S.pgroups = new Map();
+  if (!p) { sel.innerHTML = opt('', L('Enter the EcoTaxa project number first', 'Entrez d’abord le numéro du projet EcoTaxa')); return pcheck(); }
+  sel.innerHTML = opt('', L('Reading EcoTaxa…', 'Lecture d’EcoTaxa…'));
+  let P;
+  try { P = await ecoProject(p); } catch { if (seq === pickSeq) { sel.innerHTML = opt('', L('Project unreadable on EcoTaxa', 'Projet illisible sur EcoTaxa')); pcheck(); } return; }
+  if (seq !== pickSeq) return;
+  const pub = ecoPublished(p), free = P.samples.filter(s => !pub.has(s.orig_id)), G = new Map();
+  for (const s of free) { const k = ecoStem(s.orig_id); if (!G.has(k)) G.set(k, []); G.get(k).push(s); }
+  for (const [stem, list] of [...G].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const names = list.map(s => s.orig_id).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    // « début* » si ce motif ne prend que ces échantillons dans tout le projet, sinon les noms un par un
+    const exact = names.length === 1 || P.samples.filter(s => s.orig_id.startsWith(stem)).length !== names.length;
+    const checked = list.filter(s => P.stats[s.sampleid]?.nb_validated).length;
+    S.pgroups.set(stem, { patterns: exact ? names : [stem + '*'], names, checked });
+  }
+  const groups = [...S.pgroups];
+  sel.innerHTML = opt('', groups.length ? L('— Choose the samples of the outing —', '— Choisissez les échantillons de la sortie —') : L('All the samples of this project are already on the Observatory', 'Tous les échantillons de ce projet sont déjà sur l’Observatory'))
+    + groups.map(([k, g]) => opt(k, `${g.names.length === 1 ? g.names[0] : k.trim() + '…'}  ·  ${g.names.length === 1 ? L('1 sample', '1 échantillon') : L(`${g.names.length} samples`, `${g.names.length} échantillons`)}${g.checked ? (g.checked < g.names.length ? L(`, ${g.checked} with checked images`, `, ${g.checked} avec images vérifiées`) : '') : L(' · no checked image yet', ' · aucune image vérifiée')}`, !g.checked)).join('');
+  if (S.pgroups.get(keep)?.checked) sel.value = keep;
+  pcheck();
+}
 let pTimer = null, pSeq = 0;
 const pcheckSoon = () => { clearTimeout(pTimer); pTimer = setTimeout(pcheck, 500); };
 async function pcheck() {
@@ -1065,7 +1099,7 @@ async function pcheck() {
   if (!m.organization) add('err', L('Organisation missing.', 'Organisation manquante.'));
   if (!m.description) add('err', L('Description missing: place, boat, net, who was there.', 'Description manquante : lieu, bateau, filet, qui était là.'));
   if (!m.project) add('err', L('EcoTaxa project number missing (the number in the project’s address).', 'Numéro du projet EcoTaxa manquant (le nombre dans l’adresse du projet).'));
-  if (!m.patterns.length) add('err', L('Give the names of the samples on EcoTaxa.', 'Donnez le nom des échantillons sur EcoTaxa.'));
+  if (!m.patterns.length) add('err', L('Choose the samples of the outing in the list.', 'Choisissez les échantillons de la sortie dans la liste.'));
   if (m.patterns.some(p => p === '*')) add('err', L('“*” alone would take the whole project: give the start of the names, e.g. Lake_Bret_*.', '« * » seul prendrait tout le projet : donnez le début des noms, par exemple Lake_Bret_*.'));
   if (!m.project || !m.patterns.length || m.patterns.includes('*')) return show();
   $('#p-checks').innerHTML = checksHTML([...C, { level: 'info', text: L('Reading EcoTaxa…', 'Lecture d’EcoTaxa…') }]);
@@ -1080,9 +1114,8 @@ async function pcheck() {
   if (!found.length) { add('err', L(`No sample of the project “${P.title}” matches these names.`, `Aucun échantillon du projet « ${P.title} » ne correspond à ces noms.`)); return show(); }
   const taken = found.flatMap(s => S.camps.filter(c => c.kind === 'plankton' && +(c.ecotaxa?.project) === +m.project && (c.samples || []).some(x => x.ecotaxa_sample === s.orig_id)).map(c => `${s.orig_id} (${c.name})`));
   if (taken.length) add('err', L(`Already published: ${taken.join(', ')}.`, `Déjà publiés : ${taken.join(', ')}.`));
-  let stats = {}, first = {};
+  const stats = P.stats, first = {};
   try {
-    stats = Object.fromEntries((await eco('sample_set/taxo_stats?sample_ids=' + found.map(s => s.sampleid).join(','))).map(x => [x.sample_id, x]));
     await Promise.all(found.filter(s => stats[s.sampleid]?.nb_validated).map(async s => {
       const r = await eco(`object_set/${m.project}/query?window_start=0&window_size=1&fields=obj.objdate,obj.objtime`, { statusfilter: 'V', samples: String(s.sampleid) });
       if (r.details?.[0]) first[s.sampleid] = `${r.details[0][0]} ${(r.details[0][1] || '').slice(0, 5)}`;
@@ -1106,8 +1139,9 @@ async function pcheck() {
     </tbody></table><p class="note"><a href="${ECOTAXA}prj/${+m.project}" target="_blank" rel="noopener">${L('Open the project on EcoTaxa', 'Ouvrir le projet sur EcoTaxa')}</a></p>`);
 }
 function pclear() {
-  PFIELDS.forEach(id => { if (id !== 'p-lic') $('#' + id).value = id === 'p-proj' ? '16120' : ''; });
-  $('#p-howto').hidden = true; pcheck();
+  PFIELDS.forEach(id => { if (id !== 'p-lic') $('#' + id).value = ''; });
+  $('#p-proj').value = '16120'; $('#p-pick').value = '';
+  $('#p-howto').hidden = true; loadPick();
 }
 function psend() {
   const m = pmeta();
@@ -1236,6 +1270,8 @@ function wire() {
   $('#clear').addEventListener('click', clearForm);
   $('#send').addEventListener('click', send);
   PFIELDS.forEach(id => $('#' + id).addEventListener(id === 'p-lic' ? 'change' : 'input', pcheckSoon));
+  $('#p-pick').addEventListener('change', pcheck);
+  let projTimer; $('#p-proj').addEventListener('input', () => { clearTimeout(projTimer); projTimer = setTimeout(loadPick, 500); });
   $('#p-clear').addEventListener('click', pclear);
   $('#p-send').addEventListener('click', psend);
   document.addEventListener('change', e => { if (e.target.id === 'psel') pickProfile(e.target.value); });

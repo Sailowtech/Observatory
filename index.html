@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#072b5d">
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
-<link href="css/style.css?v=52" rel="stylesheet">
+<link href="css/style.css?v=54" rel="stylesheet">
 </head>
 <body>
 <header class="topbar">
@@ -144,16 +144,16 @@
   </div>
   </div>
   <div data-ctab="plancton" hidden>
-  <p class="lead" data-l="en">Are your PlanktoScope images sorted on EcoTaxa? No file to send: give the names of the samples, the Observatory reads them on EcoTaxa and checks them straight away. Only the images whose class was checked by a person are counted. A validator from the team then confirms that the outing took place before publishing it.</p>
-  <p class="lead" data-l="fr">Vos images du PlanktoScope sont triées sur EcoTaxa ? Pas de fichier à envoyer : donnez le nom des échantillons, l’Observatory les lit sur EcoTaxa et les vérifie tout de suite. Seules les images dont la classe a été vérifiée par une personne sont comptées. Un validateur de l’équipe confirme ensuite que la sortie a bien eu lieu avant de la publier.</p>
+  <p class="lead" data-l="en">Are your PlanktoScope images sorted on EcoTaxa? No file to send: choose the samples in the list, the Observatory reads them on EcoTaxa and checks them straight away. Only the images whose class was checked by a person are counted. A validator from the team then confirms that the outing took place before publishing it.</p>
+  <p class="lead" data-l="fr">Vos images du PlanktoScope sont triées sur EcoTaxa ? Pas de fichier à envoyer : choisissez les échantillons dans la liste, l’Observatory les lit sur EcoTaxa et les vérifie tout de suite. Seules les images dont la classe a été vérifiée par une personne sont comptées. Un validateur de l’équipe confirme ensuite que la sortie a bien eu lieu avant de la publier.</p>
   <div class="form">
     <div>
       <div class="fields">
         <label class="full"><span data-fr="Nom de la sortie *">Outing name *</span><input type="text" id="p-name" placeholder="Lake Geneva, March 2027 – plankton off Lausanne" data-fr-placeholder="Léman, mars 2027 – plancton au large de Lausanne"></label>
         <label><span data-fr="Organisation *">Organisation *</span><input type="text" id="p-org"></label>
         <label><span data-fr="Projet EcoTaxa (n°) *">EcoTaxa project (no.) *</span><input type="text" id="p-proj" inputmode="numeric" value="16120"></label>
-        <label class="full"><span data-fr="Échantillons sur EcoTaxa *">Samples on EcoTaxa *</span><textarea id="p-samples" spellcheck="false" rows="3" placeholder="Leman_Mars_2027_*"></textarea>
-          <span class="note" data-fr="Leur nom sur EcoTaxa, un par ligne. Terminez par * pour prendre tous ceux qui commencent ainsi.">Their name on EcoTaxa, one per line. End with * to take all those starting that way.</span></label>
+        <label class="full"><span data-fr="Échantillons sur EcoTaxa *">Samples on EcoTaxa *</span><select id="p-pick"></select>
+          <span class="note" id="p-picknote" data-fr="Les échantillons de ce projet qui ne sont pas encore sur l’Observatory, regroupés par début de nom.">The samples of this project that are not on the Observatory yet, grouped by the start of their name.</span></label>
         <label><span data-fr="Nom court (facultatif)">Short name (optional)</span><input type="text" id="p-label" placeholder="Bret"><span class="note" data-fr="Affiché devant le numéro : Bret 1, Bret 2…">Shown before the number: Bret 1, Bret 2…</span></label>
         <label><span data-fr="Licence">Licence</span><select id="p-lic"><option>CC BY 4.0</option><option>CC0 1.0</option></select></label>
         <label class="full"><span data-fr="Description *">Description *</span><textarea id="p-desc" rows="3" placeholder="Place, boat, net (diameter, mesh), length of the tows, weather, who was there." data-fr-placeholder="Lieu, bateau, filet (diamètre, maille), durée des traits, météo, qui était là."></textarea></label>
@@ -239,15 +239,15 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
 <!-- Scripts classiques (pas de modules) : le site marche aussi ouvert directement depuis le dossier -->
-<script src="js/config.js?v=52"></script>
-<script src="js/i18n.js?v=52"></script>
+<script src="js/config.js?v=54"></script>
+<script src="js/i18n.js?v=54"></script>
 <script>Obs.applyLang();</script>
-<script src="js/csv.js?v=52"></script>
-<script src="js/demo-stations.js?v=52"></script>
-<script src="js/demo.js?v=52"></script>
-<script src="js/data.js?v=52"></script>
-<script src="js/map.js?v=52"></script>
-<script src="js/charts.js?v=52"></script>
-<script src="js/app.js?v=52"></script>
+<script src="js/csv.js?v=54"></script>
+<script src="js/demo-stations.js?v=54"></script>
+<script src="js/demo.js?v=54"></script>
+<script src="js/data.js?v=54"></script>
+<script src="js/map.js?v=54"></script>
+<script src="js/charts.js?v=54"></script>
+<script src="js/app.js?v=54"></script>
 </body>
 </html>
