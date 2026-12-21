@@ -14,8 +14,9 @@ Obs.CONFIG = {
 
   // Dépôt du code du site (liens de l'onglet « Reproduire » des fiches)
   CODE_URL: 'https://github.com/Sailowtech/Observatory',
-  // Code des instruments : si le nom de l'instrument contient la clé, la fiche donne le lien
-  INSTRUMENT_CODE: { CTD: 'https://github.com/Sailowtech/SailowCTD' },
+  // Code des instruments : si le nom de l'instrument contient la clé, la fiche donne le lien.
+  // Clé précise : la Make CTD (ancienne sonde) et la CTD du kit Bougainville n'ont rien à voir avec ce code.
+  INSTRUMENT_CODE: { SailowCTD: 'https://github.com/Sailowtech/SailowCTD' },
 
   // Vue de départ de la carte : [longitude, latitude] et zoom
   MAP_CENTER: [6.55, 46.44],
