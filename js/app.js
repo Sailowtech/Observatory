@@ -479,8 +479,9 @@ function renderSamplePanel(c, R, p) {
   const mine = analytes.map(v => ({ v, r: val(cur.id, v) })), found = mine.filter(x => x.r).sort((a, b) => b.r.value - a.r.value), nd = mine.filter(x => !x.r);
   const dup = list.filter(s => s !== cur && s.time_utc === cur.time_utc && key(s.lat, s.lon) === key(cur.lat, cur.lon));
   const site = siteOf(cur.lat, cur.lon);
+  const img = c.method === 'imaging', grp = v => groupName(c.groups?.[v]);
   p.innerHTML = `<h2>${esc(c.name)}</h2>
-    <p>${L(`${c.matrix ? (MATRIX[c.matrix] || esc(c.matrix)) + ' samples' : 'Samples'}, sample ${idx + 1} of ${n}`, `${KIND.sample}${c.matrix ? ` de ${MATRIX[c.matrix] || esc(c.matrix)}` : ''}, échantillon ${idx + 1} sur ${n}`)} ${badge(c.status)}</p>
+    <p>${L(`${c.matrix ? cap(MATRIX[c.matrix] || esc(c.matrix)) + ' samples' : 'Samples'}, sample ${idx + 1} of ${n}`, `${KIND.sample}${c.matrix ? ` de ${MATRIX[c.matrix] || esc(c.matrix)}` : ''}, échantillon ${idx + 1} sur ${n}`)} ${badge(c.status)}</p>
     <div class="meta">
       <div><span>${L('Sample', 'Échantillon')}</span><b>${esc(cur.id)}${cur.site ? ` · ${esc(cur.site)}` : ''}${dup.length ? ` <span class="note">(${L('duplicate: ', 'duplicat : ')}${dup.map(d => esc(d.id)).join(', ')})</span>` : ''}</b></div>
       <div><span>Date</span><b>${fDT(cur.time_utc)}</b></div>
@@ -488,8 +489,11 @@ function renderSamplePanel(c, R, p) {
       ${cur.water_depth_m != null ? `<div><span>${c.matrix === 'plankton' ? L('Bottom depth', 'Profondeur du fond') : L('Water depth', 'Profondeur d’eau')}</span><b>${n1(cur.water_depth_m)} m</b></div>` : ''}
       ${cur.water_temperature_c != null ? `<div><span>${L('Water', 'Eau')}</span><b>${n1(cur.water_temperature_c)} °C</b></div>` : ''}
       ${cur.mass_g != null ? `<div><span>${L('Mass analysed', 'Masse analysée')}</span><b>${n2(cur.mass_g)} g</b></div>` : ''}
+      ${img && cur.images_total ? `<div><span>Images</span><b>${n0(cur.images_total)}, ${L(`${Math.round(100 * cur.images_validated / cur.images_total)} % checked by a person`, `dont ${Math.round(100 * cur.images_validated / cur.images_total)} % vérifiées`)}</b></div>` : ''}
+      ${img && cur.organisms_validated != null ? `<div><span>${L('Organisms counted', 'Organismes comptés')}</span><b>${n0(cur.organisms_validated)}</b></div>` : ''}
+      ${img && cur.volume_filtered_l != null ? `<div><span>${L('Water filtered', 'Eau filtrée')}</span><b>${n1(cur.volume_filtered_l / 1000)} m³</b></div>` : ''}
       ${site ? `<div><span>${L('Monitored site', 'Lieu suivi')}</span><b><a href="#lieu/${encodeURIComponent(site.id)}">${esc(site.name)}</a></b></div>` : ''}
-      <div><span>${L('Analysis', 'Analyse')}</span><b>${esc(c.instrument)}</b></div>
+      <div><span>${img ? L('Method', 'Méthode') : L('Analysis', 'Analyse')}</span><b>${esc(c.instrument)}</b></div>
     </div>
     ${cur.note ? `<p class="note">${L('Field note: ', 'Note de terrain : ')}${esc(cur.note)}</p>` : ''}
     ${n > 1 ? `<div class="pbar" role="group" aria-label="${L('Sample shown', 'Échantillon affiché')}">
@@ -498,15 +502,43 @@ function renderSamplePanel(c, R, p) {
       <button data-pstep="1" aria-label="${L('Next sample', 'Échantillon suivant')}" ${idx < n - 1 ? '' : 'disabled'}>›</button>
     </div>` : ''}
     <h3 class="h4">${L('In this sample', 'Dans cet échantillon')}</h3>
-    ${found.length ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3 ? ' class="dim"' : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${x.r.quality_flag === 3 ? L('doubtful', 'douteuse') : ''}</td></tr>`).join('')}</tbody></table>` : `<p class="note">${L('No compound detected.', 'Aucun composé détecté.')}</p>`}
-    ${nd.length ? `<p class="note">${L(`Not detected in ${esc(cur.id)} (${nd.length}): `, `Non détectés dans ${esc(cur.id)} (${nd.length}) : `)}${nd.map(x => esc(S.cat[x.v].label)).join(', ')}.</p>` : ''}
+    ${found.length ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3 ? ' class="dim"' : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${img ? esc(grp(x.v)) : x.r.quality_flag === 3 ? L('doubtful', 'douteuse') : ''}</td></tr>`).join('')}</tbody></table>` : `<p class="note">${img ? L('No organism checked yet.', 'Aucun organisme vérifié pour l’instant.') : L('No compound detected.', 'Aucun composé détecté.')}</p>`}
+    ${img ? `<p class="note">${L('Share of each taxon among the organisms whose class was checked by a person.', 'Part de chaque taxon parmi les organismes dont la classe a été vérifiée par une personne.')}</p>${gallery(c, cur)}` : ''}
+    ${nd.length ? `<p class="note">${img ? L(`Not seen among the checked images of ${esc(cur.id)}: `, `Pas vus parmi les images vérifiées de ${esc(cur.id)} : `) : L(`Not detected in ${esc(cur.id)} (${nd.length}): `, `Non détectés dans ${esc(cur.id)} (${nd.length}) : `)}${nd.map(x => esc(S.cat[x.v].label)).join(', ')}.</p>` : ''}
+    ${img ? `<h3 class="h4">${L('Composition of the samples', 'Composition des échantillons')}</h3>
+    <div id="pcomp" class="chart"></div>
+    <p class="note caption">${L(`Share of the main taxa among the checked organisms; in orange, ${esc(cur.id)}.`, `Part des principaux taxons parmi les organismes vérifiés ; en orange, ${esc(cur.id)}.`)}</p>` : ''}
     <h3 class="h4">${L('Compare the samples', 'Comparer les échantillons')}</h3>
-    <div class="seg" role="group" aria-label="${L('Compound', 'Composé')}">${det.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="${img ? 'Taxon' : L('Compound', 'Composé')}">${det.map(v => `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`).join('')}</div>
     <div id="pchart" class="chart"></div>
-    <p class="note caption">${L(`All the samples of the campaign; in orange, ${esc(cur.id)}. Light bars: doubtful values. “n.d.”: not detected.`, `Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. Barres claires : valeurs douteuses. « n.d. » : non détecté.`)}</p>
+    <p class="note caption">${img ? L(`All the samples of the campaign; in orange, ${esc(cur.id)}. “n.d.”: not seen among the checked images.`, `Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. « n.d. » : pas vu parmi les images vérifiées.`) : L(`All the samples of the campaign; in orange, ${esc(cur.id)}. Light bars: doubtful values. “n.d.”: not detected.`, `Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. Barres claires : valeurs douteuses. « n.d. » : non détecté.`)}</p>
     ${campButtons(c)}
+    ${img && c.ecotaxa ? `<p class="note"><a href="${esc(c.ecotaxa.url)}">${L('All the images on EcoTaxa', 'Toutes les images sur EcoTaxa')}</a></p>` : ''}
     ${campAbout(c)}`;
+  if (img) {
+    // les 5 taxons les plus présents en moyenne, le reste regroupé (couleurs fixes, dans cet ordre)
+    const mean = v => list.reduce((t, s) => t + (+val(s.id, v)?.value || 0), 0) / list.length;
+    const top = analytes.slice().sort((a, b) => mean(b) - mean(a)).slice(0, 5);
+    const keys = analytes.length > top.length ? [...top, '_other'] : top;
+    Obs.compositionChart($('#pcomp'), list.map(s => {
+      const shares = {};
+      for (const v of analytes) { const r = val(s.id, v); if (r) { const k = top.includes(v) ? v : '_other'; shares[k] = (shares[k] || 0) + +r.value; } }
+      return { name: s.id, main: s === cur, shares };
+    }), keys.map(k => ({ key: k, label: k === '_other' ? L('Other taxa', 'Autres taxons') : S.cat[k].label })));
+  }
   Obs.samplesChart($('#pchart'), list.map(s => { const r = val(s.id, S.pv); return { name: s.id + (s.site ? ' · ' + s.site : ''), value: r ? +r.value : null, doubtful: r?.quality_flag === 3, main: s === cur }; }), `${V.label} (${V.unit})`, V.unit);
+}
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+// Groupes de plancton (campaign.json, groups) : nom anglais
+const GROUP_EN = { 'Diatomées': 'Diatoms', 'Chrysophycées': 'Golden algae', 'Dinoflagellés': 'Dinoflagellates', 'Algues vertes': 'Green algae', 'Zooplancton': 'Zooplankton' };
+const groupName = g => g ? (Obs.lang() === 'en' ? GROUP_EN[g] || g : g) : '';
+// Vignettes EcoTaxa : quelques images vérifiées par taxon, servies par EcoTaxa
+function gallery(c, s) {
+  if (!s.images || !c.ecotaxa?.vault) return '';
+  const items = Object.entries(s.images).filter(([v]) => S.cat[v]).flatMap(([v, a]) => a.slice(0, 2).map(im => [v, im]));
+  if (!items.length) return '';
+  return `<div class="gallery">${items.map(([v, im]) => `<figure><a href="https://ecotaxa.obs-vlfr.fr/prj/${c.ecotaxa.project}?objid=${im.object}" title="${esc(S.cat[v].label)}"><img loading="lazy" src="${esc(c.ecotaxa.vault + im.file)}" alt="${esc(S.cat[v].label)}"></a><figcaption>${esc(S.cat[v].label)}</figcaption></figure>`).join('')}</div>
+    <p class="note">${L('Images: PlanktoScope, via EcoTaxa.', 'Images : PlanktoScope, via EcoTaxa.')}</p>`;
 }
 // petites valeurs (ng/g) : 3 chiffres significatifs
 const n2s = v => v >= 10 ? n1(v) : (+(+v).toPrecision(3)).toLocaleString(loc());

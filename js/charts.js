@@ -121,6 +121,25 @@ function samplesChart(el, items, yTitle, unit) {
       ticktext: items.map(i => i.main ? `<b><span style="color:${acc}">${i.name}</span></b>` : i.name) }, yaxis: { title: { text: yTitle }, rangemode: 'tozero' } }), OPTS);
 }
 
+// Composition des échantillons (plancton) : une barre empilée par échantillon, un segment par groupe (part en %).
+// samples : [{ name, main, shares: { clé: % } }] ; groups : [{ key, label }], 5 au plus dans l'ordre fixe des couleurs,
+// plus « _other » en gris.
+const GROUP_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
+function compositionChart(el, samples, groups) {
+  const acc = color('--acc'), x = samples.map(s => s.name);
+  const data = groups.map((g, i) => ({
+    type: 'bar', name: g.label, x, y: samples.map(s => s.shares[g.key] || 0),
+    marker: { color: g.key === '_other' ? '#5b6673' : GROUP_COLORS[i], line: { color: '#ffffff', width: 2 } },
+    hovertemplate: `${g.label} : %{y:.1f} %<extra>%{x}</extra>`.replace(' : ', Obs.L(': ', ' : '))
+  }));
+  Plotly.react(el, data, layout({ barmode: 'stack', bargap: .25, showlegend: true,
+    legend: { orientation: 'h', x: 0, y: -0.42, yanchor: 'top', font: { size: 11 }, traceorder: 'normal' },
+    margin: { l: 48, r: 12, t: 8, b: 120 },
+    xaxis: { tickangle: -45, tickfont: { size: 10 }, type: 'category', tickvals: x,
+      ticktext: samples.map(s => s.main ? `<b><span style="color:${acc}">${s.name}</span></b>` : s.name) },
+    yaxis: { title: { text: '%' }, range: [0, 100], ticksuffix: '' } }), OPTS);
+}
+
 const resizeCharts = root => root.querySelectorAll('.js-plotly-plot').forEach(el => Plotly.Plots.resize(el));
-  Object.assign(Obs, { profileChart, seriesChart, stationChart, timeProfilesChart, samplesChart, resizeCharts });
+  Object.assign(Obs, { profileChart, seriesChart, stationChart, timeProfilesChart, samplesChart, compositionChart, resizeCharts });
 })();

@@ -20,7 +20,8 @@ window.Obs = window.Obs || {};
   const VAR_EN = {
     temperature: 'Water temperature', oxygen: 'Dissolved oxygen', conductivity: 'Conductivity', salinity: 'Salinity',
     tds: 'Total dissolved solids (TDS)', chlorophyll: 'Chlorophyll a', co2: 'CO2', air_temperature: 'Air temperature',
-    wind_speed: 'Wind', air_pressure: 'Pressure', humidity: 'Humidity'
+    wind_speed: 'Wind', air_pressure: 'Pressure', humidity: 'Humidity',
+    synurales: 'Synurales (other)', dinoflagellate_other: 'Other dinoflagellates', zooplankton: 'Zooplankton'
   };
   // Zones connues (zones.json) : nom affiché en anglais
   const ZONE_EN = { 'Léman': 'Lake Geneva', 'Atlantique Nord': 'North Atlantic' };
