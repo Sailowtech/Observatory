@@ -221,7 +221,8 @@ function runChecks(table, meta, catalogue, zones) {
   if (meta.kind === 'profile' && !withDepth) add('warn', L('No depth: without a pressure sensor, the profiles will be shown against time.', 'Aucune profondeur : sans capteur de pression, les profils s’afficheront en fonction du temps.'));
   if (rows.some(r => r.depth != null && r.depth < 0)) add('err', L('Negative depths: depth counts downwards, in metres.', 'Profondeurs négatives : la profondeur se compte vers le bas, en mètres.'));
 
-  if (meta.kind === 'sample') add('ok', L('Samples analysed in a laboratory: calibration is the laboratory’s job (internal standards, blanks).', 'Échantillons analysés en laboratoire : l’étalonnage relève du laboratoire (étalons internes, blancs).'));
+  if (meta.kind === 'plankton') add('ok', L('Plankton imaged with the PlanktoScope: no calibration date needed, the classes are checked by a person on EcoTaxa.', 'Plancton photographié au PlanktoScope : pas de date d’étalonnage à donner, les classes sont vérifiées par une personne sur EcoTaxa.'));
+  else if (meta.kind === 'sample') add('ok', L('Samples analysed in a laboratory: calibration is the laboratory’s job (internal standards, blanks).', 'Échantillons analysés en laboratoire : l’étalonnage relève du laboratoire (étalons internes, blancs).'));
   else if (!meta.calibration_date) add('err', L('Date of the last calibration missing: essential for the data to be usable for science.', 'Date du dernier étalonnage manquante : indispensable pour que les données servent à la science.'));
   else if (ts.length) {
     const mo = (Math.min(...ts) - Date.parse(meta.calibration_date)) / (30.44 * 864e5);

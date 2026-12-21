@@ -15,8 +15,8 @@ const key = (lat, lon) => (+lat).toFixed(5) + ',' + (+lon).toFixed(5);
 // Libellés qui dépendent de la langue : recalculés à chaque changement (texts())
 let KIND, MATRIX, STATUS, PERIODS, FLAG, BUCKET, TABS;
 function texts() {
-  KIND = L({ profile: 'Vertical profiles', track: 'Track', fixed: 'Fixed station', sample: 'Samples' },
-    { profile: 'Profils verticaux', track: 'Trajet', fixed: 'Station fixe', sample: 'Échantillons' });
+  KIND = L({ profile: 'Vertical profiles', track: 'Track', fixed: 'Fixed station', sample: 'Samples', plankton: 'Plankton' },
+    { profile: 'Profils verticaux', track: 'Trajet', fixed: 'Station fixe', sample: 'Échantillons', plankton: 'Plancton' });
   MATRIX = L({ sediment: 'sediment', plankton: 'plankton' }, { sediment: 'sédiments', plankton: 'plancton' });
   STATUS = L({ validated: 'Validated', pending: 'Pending', rejected: 'Rejected' }, { validated: 'Validé', pending: 'En attente', rejected: 'Rejeté' });
   PERIODS = { '24h': [L('24 hours', '24 heures'), 864e5], '7j': [L('7 days', '7 jours'), 7 * 864e5], '30j': [L('30 days', '30 jours'), 30 * 864e5], '1an': [L('1 year', '1 an'), 365 * 864e5] };
@@ -123,7 +123,7 @@ function renderCampSelect() {
 }
 // La liste « Campagne » ne cache rien : elle sert à aller voir une campagne (zoom + sélection).
 function visible() {
-  const k = { profile: $('#k-profile').checked, track: $('#k-track').checked, fixed: $('#k-fixed').checked, sample: $('#k-sample').checked };
+  const k = { profile: $('#k-profile').checked, track: $('#k-track').checked, fixed: $('#k-fixed').checked, sample: $('#k-sample').checked, plankton: $('#k-plankton').checked };
   return pub().filter(c => k[c.kind]);
 }
 function renderMap(fit) {
@@ -364,7 +364,7 @@ async function renderPanel() {
   try { R = await rows(c.id); } catch (e) { p.innerHTML = `<p>${L('Could not load the measurements: ', 'Impossible de charger les mesures : ')}${esc(e.message)}</p>`; return; }
   if (tok !== panelTok) return;
   R = R.filter(r => r.quality_flag !== 4);
-  if (c.kind === 'sample') return renderSamplePanel(c, R, p);
+  if (c.kind === 'sample' || c.kind === 'plankton') return renderSamplePanel(c, R, p);
 
   let here = R, stationIdx = 0, nSt = 1, profs = [];
   if (c.kind === 'profile') {
@@ -460,7 +460,8 @@ async function renderPanel() {
   }
 }
 
-// ---------------------------------------------------------------- échantillons analysés en laboratoire (PFAS…)
+// ---------------------------------------------------------------- échantillons : analysés en laboratoire (PFAS…, kind sample)
+// ou plancton photographié au PlanktoScope et trié sur EcoTaxa (kind plankton)
 // Un échantillon = une fiche de campaign.json (samples) ; ses mesures portent son identifiant dans instrument_id.
 // Un composé recherché (analytes) sans mesure n'a pas été détecté.
 function renderSamplePanel(c, R, p) {
@@ -479,7 +480,7 @@ function renderSamplePanel(c, R, p) {
   const mine = analytes.map(v => ({ v, r: val(cur.id, v) })), found = mine.filter(x => x.r).sort((a, b) => b.r.value - a.r.value), nd = mine.filter(x => !x.r);
   const dup = list.filter(s => s !== cur && s.time_utc === cur.time_utc && key(s.lat, s.lon) === key(cur.lat, cur.lon));
   const site = siteOf(cur.lat, cur.lon);
-  const img = c.method === 'imaging', grp = v => groupName(c.groups?.[v]);
+  const img = c.kind === 'plankton' || c.method === 'imaging', grp = v => groupName(c.groups?.[v]);
   p.innerHTML = `<h2>${esc(c.name)}</h2>
     <p>${L(`${c.matrix ? cap(MATRIX[c.matrix] || esc(c.matrix)) + ' samples' : 'Samples'}, sample ${idx + 1} of ${n}`, `${KIND.sample}${c.matrix ? ` de ${MATRIX[c.matrix] || esc(c.matrix)}` : ''}, échantillon ${idx + 1} sur ${n}`)} ${badge(c.status)}</p>
     <div class="meta">
@@ -1095,7 +1096,7 @@ function wire() {
     if (e.target.value !== 'all') return openCampaign(e.target.value);
     S.sel = null; renderMap(true); renderPanel();
   });
-  ['#k-profile', '#k-track', '#k-sample', '#k-fixed'].forEach(s => $(s).addEventListener('change', () => {
+  ['#k-profile', '#k-track', '#k-sample', '#k-plankton', '#k-fixed'].forEach(s => $(s).addEventListener('change', () => {
     if (S.sel && (S.sel.kind === 'station' ? !$('#k-fixed').checked : !visible().some(c => c.id === S.sel.cid))) { S.sel = null; $('#f-camp').value = 'all'; }
     renderMap(false); renderPanel();
   }));

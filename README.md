@@ -3,7 +3,8 @@
 Sailowtech's open-data site: measurements from Lake Geneva (CTD, Open CO2, weather station,
 autonomous boat) and from partners, checked, mapped and downloadable.
 
-- **Map**: CTD profiles, boat tracks coloured by the measured value, lab samples, stations with
+- **Map**: CTD profiles, boat tracks coloured by the measured value, lab samples, plankton (PlanktoScope
+  images sorted on EcoTaxa, in green), stations with
   their latest value, and monitored sites that group the measurements taken in the same place.
 - **Continuous stations**: history of the instruments and their calibrations, quality control,
   charts over 24 h, 7 days, 30 days or 1 year.
