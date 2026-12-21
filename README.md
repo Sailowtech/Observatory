@@ -12,6 +12,9 @@ autonomous boat) and from partners, checked, mapped and downloadable.
   sample comparisons.
 - **Contribute**: you drop a CSV (standard format or Sailowtech CTD export), the site checks it,
   then opens the GitHub form already filled in. A validator reviews it before publication.
+  The **Plankton** tab (`#contribuer/plancton`) does the same for plankton sorted on EcoTaxa: no file,
+  the names of the samples are enough. The site reads them on EcoTaxa's public API (dates, positions,
+  share of images checked by a person, samples already published) and opens the *plancton.yml* form.
 - **One page per dataset**, with its own address (`#fiche/campagne/<id>`,
   `#fiche/station/<short-name>`): Chart, Data, Download, Reproduce (instrument, calibration,
   original file, checks, code used) and Information (citation) tabs.

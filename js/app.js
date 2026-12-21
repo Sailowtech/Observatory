@@ -950,7 +950,7 @@ const meta = () => ({
   instrument: $('#f-instr').value.trim(), serial_number: $('#f-serial').value.trim() || null,
   calibration_date: $('#f-calib').value || null, license: $('#f-lic').value, description: $('#f-desc').value.trim() || null
 });
-function renderContrib() { recompute(); renderPending(); }
+function renderContrib() { recompute(); pcheck(); renderPending(); }
 async function renderPending() {
   const el = $('#pending'), all = `<p class="note"><a href="${repoUrl()}/pulls">${L('All pull requests on GitHub', 'Toutes les demandes d’ajout sur GitHub')}</a></p>`;
   try {
@@ -1014,6 +1014,124 @@ async function send() {
     <p class="note">Rien ne s’est ouvert ? <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir le formulaire</a>.</p>`);
 }
 
+// ---------------------------------------------------------------- contribuer : plancton (EcoTaxa)
+// Lit les échantillons directement sur l'API publique d'EcoTaxa (CORS ouvert), puis ouvre le
+// formulaire GitHub plancton.yml déjà rempli. Le robot du dépôt de données (tools/import/plankton.py)
+// refait la lecture, compte les organismes et vérifie les classes.
+const ECOTAXA = 'https://ecotaxa.obs-vlfr.fr/';
+const PFIELDS = ['p-name', 'p-org', 'p-proj', 'p-samples', 'p-label', 'p-lic', 'p-desc'];
+const pmeta = () => ({
+  name: $('#p-name').value.trim(), organization: $('#p-org').value.trim(), project: $('#p-proj').value.replace(/\D/g, ''),
+  patterns: $('#p-samples').value.split('\n').map(l => l.trim().replace(/^[-*•]\s+/, '').replace(/`/g, '').trim()).filter(Boolean),
+  label: $('#p-label').value.trim(), license: $('#p-lic').value, description: $('#p-desc').value.trim()
+});
+const ecoMatch = (name, pats) => {
+  for (const p of pats) {
+    if (p.endsWith('*') && name.startsWith(p.slice(0, -1))) return name.slice(p.length - 1);
+    if (name === p) return '';
+  }
+  return null;
+};
+const ecoShort = (name, pats, label) => { const r = ecoMatch(name, pats); return !r ? name : label ? `${label} ${r}` : r; };
+async function eco(path, body) {
+  const r = await fetch(ECOTAXA + 'api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw Object.assign(new Error(`EcoTaxa ${r.status}`), { status: r.status });
+  return r.json();
+}
+const ecoProject = p => {
+  S.eco ??= new Map();
+  if (!S.eco.has(p)) S.eco.set(p, Promise.all([eco(`projects/${p}`), eco(`samples/search?project_ids=${p}&id_pattern=`)])
+    .then(([pr, samples]) => ({ title: pr.title, samples }))
+    .catch(e => { S.eco.delete(p); throw e; }));
+  return S.eco.get(p);
+};
+let pTimer = null, pSeq = 0;
+const pcheckSoon = () => { clearTimeout(pTimer); pTimer = setTimeout(pcheck, 500); };
+async function pcheck() {
+  const seq = ++pSeq, m = pmeta(), C = [], add = (level, text) => C.push({ level, text });
+  const show = (html = '') => {
+    if (seq !== pSeq) return;
+    $('#p-checks').innerHTML = checksHTML(C); $('#p-preview').innerHTML = html;
+    const errs = C.filter(c => c.level === 'err').length;
+    S.pok = !errs && !!html;
+    $('#p-send').disabled = !S.pok;
+    $('#p-sendnote').textContent = errs ? L(`${errs} error${errs > 1 ? 's' : ''} to fix before sending.`, `${errs} erreur${errs > 1 ? 's' : ''} à corriger avant l’envoi.`) : '';
+  };
+  if (!m.name && !m.patterns.length && !m.description) {
+    $('#p-checks').innerHTML = `<li class="c-info"><b>i</b><span>${L('Fill in the form: the samples are read on EcoTaxa and checked here.', 'Remplissez le formulaire : les échantillons sont lus sur EcoTaxa et vérifiés ici.')}</span></li>`;
+    $('#p-preview').innerHTML = ''; $('#p-send').disabled = true; $('#p-sendnote').textContent = ''; return;
+  }
+  if (!m.name) add('err', L('Outing name missing.', 'Nom de la sortie manquant.'));
+  if (!m.organization) add('err', L('Organisation missing.', 'Organisation manquante.'));
+  if (!m.description) add('err', L('Description missing: place, boat, net, who was there.', 'Description manquante : lieu, bateau, filet, qui était là.'));
+  if (!m.project) add('err', L('EcoTaxa project number missing (the number in the project’s address).', 'Numéro du projet EcoTaxa manquant (le nombre dans l’adresse du projet).'));
+  if (!m.patterns.length) add('err', L('Give the names of the samples on EcoTaxa.', 'Donnez le nom des échantillons sur EcoTaxa.'));
+  if (m.patterns.some(p => p === '*')) add('err', L('“*” alone would take the whole project: give the start of the names, e.g. Lake_Bret_*.', '« * » seul prendrait tout le projet : donnez le début des noms, par exemple Lake_Bret_*.'));
+  if (!m.project || !m.patterns.length || m.patterns.includes('*')) return show();
+  $('#p-checks').innerHTML = checksHTML([...C, { level: 'info', text: L('Reading EcoTaxa…', 'Lecture d’EcoTaxa…') }]);
+  let P;
+  try { P = await ecoProject(m.project); }
+  catch (e) {
+    add('err', e.status ? L(`EcoTaxa project no. ${m.project} cannot be read without an account (error ${e.status}): it must be visible to all visitors.`, `Projet EcoTaxa n° ${m.project} illisible sans compte (erreur ${e.status}) : il doit être visible par tous les visiteurs.`)
+      : L('EcoTaxa does not answer: check your connection, or try again later.', 'EcoTaxa ne répond pas : vérifiez la connexion, ou réessayez plus tard.'));
+    return show();
+  }
+  const found = P.samples.filter(s => ecoMatch(s.orig_id, m.patterns) != null).sort((a, b) => a.orig_id.localeCompare(b.orig_id, undefined, { numeric: true }));
+  if (!found.length) { add('err', L(`No sample of the project “${P.title}” matches these names.`, `Aucun échantillon du projet « ${P.title} » ne correspond à ces noms.`)); return show(); }
+  const taken = found.flatMap(s => S.camps.filter(c => c.kind === 'plankton' && +(c.ecotaxa?.project) === +m.project && (c.samples || []).some(x => x.ecotaxa_sample === s.orig_id)).map(c => `${s.orig_id} (${c.name})`));
+  if (taken.length) add('err', L(`Already published: ${taken.join(', ')}.`, `Déjà publiés : ${taken.join(', ')}.`));
+  let stats = {}, first = {};
+  try {
+    stats = Object.fromEntries((await eco('sample_set/taxo_stats?sample_ids=' + found.map(s => s.sampleid).join(','))).map(x => [x.sample_id, x]));
+    await Promise.all(found.filter(s => stats[s.sampleid]?.nb_validated).map(async s => {
+      const r = await eco(`object_set/${m.project}/query?window_start=0&window_size=1&fields=obj.objdate,obj.objtime`, { statusfilter: 'V', samples: String(s.sampleid) });
+      if (r.details?.[0]) first[s.sampleid] = `${r.details[0][0]} ${(r.details[0][1] || '').slice(0, 5)}`;
+    }));
+  } catch { add('err', L('EcoTaxa does not answer: try again later.', 'EcoTaxa ne répond pas : réessayez plus tard.')); return show(); }
+  if (seq !== pSeq) return;
+  const val = found.filter(s => stats[s.sampleid]?.nb_validated), none = found.filter(s => !stats[s.sampleid]?.nb_validated);
+  const tot = s => { const x = stats[s.sampleid] || {}; return (x.nb_validated || 0) + (x.nb_predicted || 0) + (x.nb_dubious || 0) + (x.nb_unclassified || 0); };
+  if (val.length) add('ok', L(`${val.length} sample${val.length > 1 ? 's' : ''} with images checked by a person, on the EcoTaxa project “${P.title}”.`, `${val.length} échantillon${val.length > 1 ? 's' : ''} avec des images vérifiées par une personne, sur le projet EcoTaxa « ${P.title} ».`));
+  else add('err', L('No image checked by a person yet in these samples: validate some on EcoTaxa first.', 'Aucune image vérifiée par une personne dans ces échantillons : validez-en d’abord sur EcoTaxa.'));
+  if (none.length && val.length) add('info', L(`Without any checked image, left aside for now: ${none.map(s => s.orig_id).join(', ')}. They will be added automatically once images are checked.`, `Sans image vérifiée, laissés de côté pour l’instant : ${none.map(s => s.orig_id).join(', ')}. Ils seront ajoutés tout seuls quand des images seront vérifiées.`));
+  const nopos = val.filter(s => s.latitude == null || s.longitude == null), out = val.filter(s => s.latitude != null && s.longitude != null && !zoneOf(s.longitude, s.latitude, S.zones));
+  if (nopos.length) add('err', L(`No position on EcoTaxa for: ${nopos.map(s => s.orig_id).join(', ')}.`, `Pas de position sur EcoTaxa pour : ${nopos.map(s => s.orig_id).join(', ')}.`));
+  if (out.length) add('warn', L(`Outside the known areas (typo?): ${out.map(s => `${s.orig_id} (${s.latitude}, ${s.longitude})`).join(', ')}. The validator will check.`, `Hors des zones connues (faute de frappe ?) : ${out.map(s => `${s.orig_id} (${s.latitude}, ${s.longitude})`).join(', ')}. Le validateur vérifiera.`));
+  add('info', L('The bot then counts the organisms (bubbles, detritus and blurred images left out) and checks the classes.', 'Le robot compte ensuite les organismes (bulles, détritus et images floues écartés) et vérifie les classes.'));
+  const pct = s => tot(s) ? `${n0(100 * (stats[s.sampleid]?.nb_validated || 0) / tot(s))} %` : '–';
+  show(`<table><thead><tr><th>${L('Sample', 'Échantillon')}</th><th>${L('On EcoTaxa', 'Sur EcoTaxa')}</th><th>${L('First image (local time)', 'Première image (heure locale)')}</th><th>${L('Position', 'Position')}</th><th>${L('Images', 'Images')}</th><th>${L('Checked', 'Vérifiées')}</th></tr></thead><tbody>
+    ${found.map(s => `<tr${stats[s.sampleid]?.nb_validated ? '' : ' class="mute"'}><td>${esc(ecoShort(s.orig_id, m.patterns, m.label))}</td><td><code>${esc(s.orig_id)}</code></td><td>${esc(first[s.sampleid] || '–')}</td>
+      <td>${s.latitude != null ? `<a href="https://www.openstreetmap.org/?mlat=${+s.latitude}&mlon=${+s.longitude}#map=13/${+s.latitude}/${+s.longitude}" target="_blank" rel="noopener">${(+s.latitude).toFixed(4)}, ${(+s.longitude).toFixed(4)}</a>` : '–'}</td>
+      <td>${n0(tot(s))}</td><td>${pct(s)}</td></tr>`).join('')}
+    </tbody></table><p class="note"><a href="${ECOTAXA}prj/${+m.project}" target="_blank" rel="noopener">${L('Open the project on EcoTaxa', 'Ouvrir le projet sur EcoTaxa')}</a></p>`);
+}
+function pclear() {
+  PFIELDS.forEach(id => { if (id !== 'p-lic') $('#' + id).value = id === 'p-proj' ? '16120' : ''; });
+  $('#p-howto').hidden = true; pcheck();
+}
+function psend() {
+  const m = pmeta();
+  const url = issueUrl('plancton.yml', { title: `[Plancton] ${m.name}`, nom: m.name, organisation: m.organization, projet: m.project,
+    echantillons: m.patterns.join('\n'), court: m.label, description: m.description, licence: m.license });
+  window.open(url, '_blank', 'noopener');
+  $('#p-howto').hidden = false;
+  $('#p-howto').innerHTML = L(`<b>The GitHub form opens in a new tab, already filled in.</b>
+    <ol><li>Sign in to GitHub if needed (free account).</li><li>Check it, then click <b>Create</b>.</li>
+    <li>A bot reads EcoTaxa again and replies on the page in about a minute, with a table of the samples.</li>
+    <li>A validator from the team checks that the outing took place. Once accepted, it appears on the map in green.</li></ol>
+    <p class="note">Nothing opened? <a href="${esc(url)}" target="_blank" rel="noopener">Open the form</a>.</p>`,
+    `<b>Le formulaire GitHub s’ouvre dans un nouvel onglet, déjà rempli.</b>
+    <ol><li>Connectez-vous à GitHub si besoin (compte gratuit).</li><li>Vérifiez, puis cliquez sur <b>Create</b>.</li>
+    <li>Un robot relit EcoTaxa et répond sur la page en une minute environ, avec le tableau des échantillons.</li>
+    <li>Un validateur de l’équipe vérifie que la sortie a bien eu lieu. Une fois acceptée, elle apparaît en vert sur la carte.</li></ol>
+    <p class="note">Rien ne s’est ouvert ? <a href="${esc(url)}" target="_blank" rel="noopener">Ouvrir le formulaire</a>.</p>`);
+}
+function showCtab() {
+  const t = location.hash.split('/')[1] === 'plancton' ? 'plancton' : 'mesures';
+  document.querySelectorAll('[data-ctab]').forEach(e => { e.hidden = e.dataset.ctab !== t; });
+  document.querySelectorAll('[data-ctab-link]').forEach(a => a.setAttribute('aria-selected', a.dataset.ctabLink === t));
+}
+
 // ---------------------------------------------------------------- pages fixes
 function renderStatic() {
   document.querySelectorAll('a.repo').forEach(e => { e.href = `${repoUrl()}/${e.dataset.path}`.replace(/\/$/, ''); });
@@ -1063,6 +1181,7 @@ function route() {
   }
   if (was === 'fiche') { $('#v-fiche').innerHTML = ''; ficheKey = null; S.fmap = null; document.title = 'Sailowtech Observatory'; renderPanel(); }
   if (v === 'carte') { S.map.resize(); resizeCharts($('#panel')); }
+  if (v === 'contribuer') showCtab();
 }
 function renderAll() {
   renderHeader(); renderCampSelect(); renderSpanSelect(); renderMap(!S.fitted); S.fitted = true;
@@ -1116,6 +1235,9 @@ function wire() {
   });
   $('#clear').addEventListener('click', clearForm);
   $('#send').addEventListener('click', send);
+  PFIELDS.forEach(id => $('#' + id).addEventListener(id === 'p-lic' ? 'change' : 'input', pcheckSoon));
+  $('#p-clear').addEventListener('click', pclear);
+  $('#p-send').addEventListener('click', psend);
   document.addEventListener('change', e => { if (e.target.id === 'psel') pickProfile(e.target.value); });
   document.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;

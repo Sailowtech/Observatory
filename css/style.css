@@ -304,3 +304,4 @@ html[data-lang="en"] [data-l="fr"],html[data-lang="fr"] [data-l="en"]{display:no
 .gallery figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .gallery img{display:block;width:100%;height:84px;object-fit:contain}
 .gallery figcaption{background:var(--surface);color:var(--mute);font-size:11px;line-height:1.3;padding:3px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+tr.mute td{color:var(--mute)}

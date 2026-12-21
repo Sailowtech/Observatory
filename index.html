@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#072b5d">
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
-<link href="css/style.css?v=50" rel="stylesheet">
+<link href="css/style.css?v=52" rel="stylesheet">
 </head>
 <body>
 <header class="topbar">
@@ -99,7 +99,12 @@
 </section>
 
 <section id="v-contribuer" class="page" hidden>
-  <h2 data-fr="Proposer des mesures">Submit measurements</h2>
+  <h2 data-fr="Contribuer">Contribute</h2>
+  <nav class="tabs" role="tablist" aria-label="Contribute" data-fr-aria-label="Contribuer">
+    <a role="tab" href="#contribuer/mesures" data-ctab-link="mesures" data-fr="Mesures (CTD, trajets, stations)">Measurements (CTD, tracks, stations)</a>
+    <a role="tab" href="#contribuer/plancton" data-ctab-link="plancton" data-fr="Plancton (EcoTaxa)">Plankton (EcoTaxa)</a>
+  </nav>
+  <div data-ctab="mesures">
   <p class="lead" data-l="en">Have you taken measurements on Lake Geneva? Drop the file here (SailowCTD export or standard format): it is checked straight away. You then send it to GitHub, where a validator from the team reviews it before publishing it.</p>
   <p class="lead" data-l="fr">Vous avez fait des mesures sur le Léman ? Déposez le fichier ici (export de la SailowCTD ou format standard) : on le vérifie tout de suite. Vous l’envoyez ensuite sur GitHub, où un validateur de l’équipe le relit avant de le publier.</p>
   <div id="contrib">
@@ -136,9 +141,38 @@
         <p class="note" data-fr="Il faut un compte GitHub, gratuit. Le formulaire GitHub s’ouvre déjà rempli : vous y ajoutez le fichier et vous validez. Un robot revérifie le fichier et ouvre une demande d’ajout ; vous suivez la relecture au même endroit.">You need a GitHub account (free). The GitHub form opens already filled in: you add the file and submit. A bot checks the file again and opens a pull request; you follow the review in the same place.</p>
       </div>
     </div>
-    <h3 class="gap" data-fr="En attente de validation">Awaiting validation</h3>
-    <div id="pending"></div>
   </div>
+  </div>
+  <div data-ctab="plancton" hidden>
+  <p class="lead" data-l="en">Are your PlanktoScope images sorted on EcoTaxa? No file to send: give the names of the samples, the Observatory reads them on EcoTaxa and checks them straight away. Only the images whose class was checked by a person are counted. A validator from the team then confirms that the outing took place before publishing it.</p>
+  <p class="lead" data-l="fr">Vos images du PlanktoScope sont triées sur EcoTaxa ? Pas de fichier à envoyer : donnez le nom des échantillons, l’Observatory les lit sur EcoTaxa et les vérifie tout de suite. Seules les images dont la classe a été vérifiée par une personne sont comptées. Un validateur de l’équipe confirme ensuite que la sortie a bien eu lieu avant de la publier.</p>
+  <div class="form">
+    <div>
+      <div class="fields">
+        <label class="full"><span data-fr="Nom de la sortie *">Outing name *</span><input type="text" id="p-name" placeholder="Lake Geneva, March 2027 – plankton off Lausanne" data-fr-placeholder="Léman, mars 2027 – plancton au large de Lausanne"></label>
+        <label><span data-fr="Organisation *">Organisation *</span><input type="text" id="p-org"></label>
+        <label><span data-fr="Projet EcoTaxa (n°) *">EcoTaxa project (no.) *</span><input type="text" id="p-proj" inputmode="numeric" value="16120"></label>
+        <label class="full"><span data-fr="Échantillons sur EcoTaxa *">Samples on EcoTaxa *</span><textarea id="p-samples" spellcheck="false" rows="3" placeholder="Leman_Mars_2027_*"></textarea>
+          <span class="note" data-fr="Leur nom sur EcoTaxa, un par ligne. Terminez par * pour prendre tous ceux qui commencent ainsi.">Their name on EcoTaxa, one per line. End with * to take all those starting that way.</span></label>
+        <label><span data-fr="Nom court (facultatif)">Short name (optional)</span><input type="text" id="p-label" placeholder="Bret"><span class="note" data-fr="Affiché devant le numéro : Bret 1, Bret 2…">Shown before the number: Bret 1, Bret 2…</span></label>
+        <label><span data-fr="Licence">Licence</span><select id="p-lic"><option>CC BY 4.0</option><option>CC0 1.0</option></select></label>
+        <label class="full"><span data-fr="Description *">Description *</span><textarea id="p-desc" rows="3" placeholder="Place, boat, net (diameter, mesh), length of the tows, weather, who was there." data-fr-placeholder="Lieu, bateau, filet (diamètre, maille), durée des traits, météo, qui était là."></textarea></label>
+      </div>
+      <div class="row" style="margin-top:12px"><button id="p-clear" type="button" data-fr="Vider le formulaire">Clear the form</button></div>
+    </div>
+    <div>
+      <h3 data-fr="Vérification sur EcoTaxa">Check on EcoTaxa</h3>
+      <ul class="checks" id="p-checks"></ul>
+      <div class="scroll" id="p-preview"></div>
+      <div class="row" style="margin-top:14px"><button class="pri" id="p-send" disabled data-fr="Envoyer sur GitHub">Send to GitHub</button><span class="note" id="p-sendnote"></span></div>
+      <div class="howto" id="p-howto" hidden></div>
+      <p class="note" data-fr="Il faut un compte GitHub, gratuit. Le formulaire GitHub s’ouvre déjà rempli : vous vérifiez et validez. Un robot relit EcoTaxa et ouvre une demande d’ajout ; vous suivez la relecture au même endroit. Ensuite, la campagne se met à jour chaque jour avec les nouvelles images vérifiées.">You need a GitHub account (free). The GitHub form opens already filled in: you check it and submit. A bot reads EcoTaxa again and opens a pull request; you follow the review in the same place. Afterwards, the campaign is updated every day with the newly checked images.</p>
+    </div>
+  </div>
+  </div>
+  <h3 class="gap" data-fr="En attente de validation">Awaiting validation</h3>
+  <div id="pending"></div>
+  <div data-ctab="mesures">
   <h3 class="gap" data-fr="Format standard">Standard format</h3>
   <p class="note" data-l="en">One row per measurement, comma or semicolon separated. The CTD interface export (<code>utc_time</code>, <code>quantity</code>, <code>latitude</code>…) is recognised as is.</p>
   <p class="note" data-l="fr">Une ligne par mesure, séparateur virgule ou point-virgule. L’export de l’interface CTD (<code>utc_time</code>, <code>quantity</code>, <code>latitude</code>…) est reconnu tel quel.</p>
@@ -151,6 +185,7 @@
     <thead><tr><th>variable</th><th data-fr="Grandeur">Quantity</th><th data-fr="Unité">Unit</th><th data-fr="Plage plausible">Plausible range</th></tr></thead>
     <tbody id="vars"></tbody>
   </table></div>
+  </div>
 </section>
 
 
@@ -204,15 +239,15 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
 <!-- Scripts classiques (pas de modules) : le site marche aussi ouvert directement depuis le dossier -->
-<script src="js/config.js?v=50"></script>
-<script src="js/i18n.js?v=50"></script>
+<script src="js/config.js?v=52"></script>
+<script src="js/i18n.js?v=52"></script>
 <script>Obs.applyLang();</script>
-<script src="js/csv.js?v=50"></script>
-<script src="js/demo-stations.js?v=50"></script>
-<script src="js/demo.js?v=50"></script>
-<script src="js/data.js?v=50"></script>
-<script src="js/map.js?v=50"></script>
-<script src="js/charts.js?v=50"></script>
-<script src="js/app.js?v=50"></script>
+<script src="js/csv.js?v=52"></script>
+<script src="js/demo-stations.js?v=52"></script>
+<script src="js/demo.js?v=52"></script>
+<script src="js/data.js?v=52"></script>
+<script src="js/map.js?v=52"></script>
+<script src="js/charts.js?v=52"></script>
+<script src="js/app.js?v=52"></script>
 </body>
 </html>

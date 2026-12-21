@@ -21,7 +21,7 @@ function issueUrl(template, fields) {
 async function pendingFromGitHub() {
   const r = await fetch(`https://api.github.com/repos/${CONFIG.DATA_REPO}/pulls?state=open&per_page=50`, { headers: { Accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error(`GitHub répond ${r.status}`);
-  return (await r.json()).map(p => ({ title: p.title.replace(/^Contribution : /, ''), url: p.html_url, created_at: p.created_at,
+  return (await r.json()).map(p => ({ title: p.title.replace(/^(Contribution|Plancton) : /, ''), url: p.html_url, created_at: p.created_at,
     by: (p.body || '').match(/@([\w-]+)/)?.[1] || p.user?.login }));
 }
 
