@@ -24,7 +24,7 @@ window.Obs = window.Obs || {};
     synurales: 'Synurales (other)', dinoflagellate_other: 'Other dinoflagellates', zooplankton: 'Zooplankton'
   };
   // Zones connues (zones.json) : nom affiché en anglais
-  const ZONE_EN = { 'Léman': 'Lake Geneva', 'Atlantique Nord': 'North Atlantic', 'Lac de Bret': 'Lake Bret' };
+  const ZONE_EN = { 'Léman': 'Lake Geneva', 'Atlantique Nord': 'North Atlantic', 'Lac de Bret': 'Lake Bret', 'Centre du Léman': 'Central Lake Geneva' };
   const zoneName = z => lang === 'en' ? ZONE_EN[z] || z : z;
 
   // Met le libellé de chaque grandeur dans la langue choisie (le libellé français d'origine est gardé dans label_fr)

@@ -5,7 +5,9 @@ autonomous boat) and from partners, checked, mapped and downloadable.
 
 - **Map**: CTD profiles, boat tracks coloured by the measured value, lab samples, plankton (PlanktoScope
   images sorted on EcoTaxa, in green), stations with
-  their latest value, and monitored sites that group the measurements taken in the same place.
+  their latest value, and monitored sites that group the measurements (CTD profiles, samples, plankton) taken in the same
+  place. Zooming in goes from the lake to its sectors (`sectors.json` in the data repository: Haut-Lac,
+  Morges – Lausanne…), then to the sites and the points.
 - **Continuous stations**: history of the instruments and their calibrations, quality control,
   charts over 24 h, 7 days, 30 days or 1 year.
 - **Charts**: depth profiles (with thermocline detection), time series, profiles of a site over time,
