@@ -1261,11 +1261,13 @@ df = pd.read_csv("${b}campaigns/" + c["id"] + "/data.csv")`;
 }
 
 // ---------------------------------------------------------------- navigation
-const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'fiche', 'lieu'];
+const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'apropos', 'fiche', 'lieu'];
 function route() {
   const h = location.hash.slice(1).split('/')[0], v = VIEWS.includes(h) ? h : 'carte', was = S.view;
   VIEWS.forEach(x => { $('#v-' + x).hidden = x !== v; });
   document.querySelectorAll('#nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const nav = $('#nav'), tab = nav.querySelector('[aria-current]');   // petit écran : le menu défile, l'onglet actif reste visible
+  if (tab) nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
   S.view = v;
   document.body.dataset.view = v;
   if (v === 'lieu') { if (was !== 'lieu') window.scrollTo(0, 0); siteKey = null; renderSitePage().catch(e => fail(e, L('Site', 'Lieu'))); return; }

@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#072b5d">
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
-<link href="css/style.css?v=57" rel="stylesheet">
+<link href="css/style.css?v=59" rel="stylesheet">
 </head>
 <body>
 <header class="topbar">
@@ -25,6 +25,7 @@
     <a href="#campagnes" data-fr="Campagnes">Campaigns</a>
     <a href="#contribuer" data-fr="Contribuer">Contribute</a>
     <a href="#donnees" data-fr="Données">Data</a>
+    <a href="#apropos" data-fr="À propos">About</a>
   </nav>
   <a id="ghlink" class="auth" href="https://github.com/Sailowtech/Observatory-data" data-fr="Les données sur GitHub">Data on GitHub</a>
   <button id="lang" class="langbtn" type="button">FR</button>
@@ -221,13 +222,94 @@
     </div>
   </div>
 </section>
+<section id="v-apropos" class="page" hidden>
+  <h2 data-fr="À propos">About</h2>
+  <p class="lead" data-l="en">Sailowtech is a Swiss association that links marine science with academic studies. Future engineers go out on the water, build their own low-tech instruments and take rigorous measurements, from Lake Geneva to the open ocean. The Observatory is where these measurements are published, free for anyone to use.</p>
+  <p class="lead" data-l="fr">Sailowtech est une association suisse qui relie les sciences marines et les études. De futurs ingénieurs partent sur l’eau, construisent leurs propres instruments low-tech et font des mesures rigoureuses, du Léman à l’océan. L’Observatory est l’endroit où ces mesures sont publiées, libres d’utilisation pour tous.</p>
+  <div class="photos">
+    <figure data-l="en"><img src="img/Mini_expe_decembre2026.jpg" alt="Four people in warm sailing jackets and life vests on a sailing boat leaning in the wind" width="2469" height="2160" style="object-position:50% 70%" loading="lazy"><figcaption>Mini expedition on Lake Geneva, December 2026. Photo: Sailowtech</figcaption></figure>
+    <figure data-l="fr"><img src="img/Mini_expe_decembre2026.jpg" alt="Quatre personnes en vestes de mer et gilets de sauvetage sur un voilier qui gîte" width="2469" height="2160" style="object-position:50% 70%" loading="lazy"><figcaption>Mini expédition sur le Léman, décembre 2026. Photo : Sailowtech</figcaption></figure>
+    <figure data-l="en"><img src="img/filet-plancton.jpg" alt="A person leaning over the side of a boat pulls a plankton net at the surface of the water" width="1200" height="800" loading="lazy"><figcaption>A net collects the plankton. Photo: Sailowtech</figcaption></figure>
+    <figure data-l="fr"><img src="img/filet-plancton.jpg" alt="Une personne penchée au bord d’un bateau tire un filet à plancton à la surface de l’eau" width="1200" height="800" loading="lazy"><figcaption>Un filet récolte le plancton. Photo : Sailowtech</figcaption></figure>
+  </div>
+  <div class="cols2 gap">
+    <div data-l="en">
+      <h3>What we measure</h3>
+      <p><b>The water, from the surface down</b>, with CTD probes lowered from a boat: they record conductivity and temperature at each depth.</p>
+      <p><b>Plankton</b>, collected with a net and photographed with a PlanktoScope. The images are sorted on EcoTaxa, and only those checked by a person are counted here.</p>
+      <p><b>Around the clock</b>, soon, with <a href="#stations">stations</a> that send their data on their own.</p>
+    </div>
+    <div data-l="fr">
+      <h3>Ce que nous mesurons</h3>
+      <p><b>L’eau, de la surface vers le fond</b>, avec des sondes CTD descendues depuis un bateau : elles relèvent la conductivité et la température à chaque profondeur.</p>
+      <p><b>Le plancton</b>, récolté au filet et photographié au PlanktoScope. Les images sont triées sur EcoTaxa, et seules celles vérifiées par une personne sont comptées ici.</p>
+      <p><b>En continu</b>, bientôt, avec des <a href="#stations">stations</a> qui envoient leurs données toutes seules.</p>
+    </div>
+    <div data-l="en">
+      <h3>From the boat to the map</h3>
+      <ol class="steps">
+        <li><b>Someone submits measurements</b><span>Sailowtech or anyone else, from the <a href="#contribuer">Contribute</a> page.</span></li>
+        <li><b>A program checks them</b><span>Format, units, dates, positions and plausible values.</span></li>
+        <li><b>A person reviews them</b><span>Nothing is published before a validator accepts it.</span></li>
+        <li><b>They appear here</b><span>On the map and as <a href="#donnees">files to download</a>, with their licence and their full history.</span></li>
+      </ol>
+    </div>
+    <div data-l="fr">
+      <h3>Du bateau à la carte</h3>
+      <ol class="steps">
+        <li><b>Quelqu’un propose des mesures</b><span>Sailowtech ou n’importe qui d’autre, depuis la page <a href="#contribuer">Contribuer</a>.</span></li>
+        <li><b>Un programme les contrôle</b><span>Format, unités, dates, positions et valeurs plausibles.</span></li>
+        <li><b>Une personne les relit</b><span>Rien n’est publié avant l’accord d’un validateur.</span></li>
+        <li><b>Elles apparaissent ici</b><span>Sur la carte et en <a href="#donnees">fichiers à télécharger</a>, avec leur licence et tout leur historique.</span></li>
+      </ol>
+    </div>
+  </div>
+  <div class="photos">
+    <figure data-l="en"><img src="img/sailowbuoy_lucerne_nov2026.jpg" alt="An orange buoy with solar panels and a weather sensor floating on a lake, with houses on the shore" width="2160" height="2880" style="object-position:50% 92%" loading="lazy"><figcaption>Our SailowBuoy on Lake Lucerne, November 2026. Photo: Sailowtech</figcaption></figure>
+    <figure data-l="fr"><img src="img/sailowbuoy_lucerne_nov2026.jpg" alt="Une bouée orange avec des panneaux solaires et un capteur météo flotte sur un lac, des maisons sur la rive" width="2160" height="2880" style="object-position:50% 92%" loading="lazy"><figcaption>Notre SailowBuoy sur le lac des Quatre-Cantons, novembre 2026. Photo : Sailowtech</figcaption></figure>
+    <figure data-l="en"><img src="img/voiliers-leman.jpg" alt="Two sailing boats on a calm Lake Geneva, with the Alps behind" width="1200" height="800" loading="lazy"><figcaption>Out on Lake Geneva. Photo: Sailowtech</figcaption></figure>
+    <figure data-l="fr"><img src="img/voiliers-leman.jpg" alt="Deux voiliers sur le Léman calme, avec les Alpes derrière" width="1200" height="800" loading="lazy"><figcaption>En sortie sur le Léman. Photo : Sailowtech</figcaption></figure>
+  </div>
+  <div class="cols2 gap">
+    <div data-l="en">
+      <h3>Everything is open</h3>
+      <p>The data, the website and the instruments can be read, reused and improved:</p>
+      <ul>
+        <li><a href="https://github.com/Sailowtech/Observatory-data">Observatory-data</a>: the measurements and the complete guide</li>
+        <li><a href="https://github.com/Sailowtech/Observatory">Observatory</a>: the code of this website</li>
+        <li><a href="https://github.com/Sailowtech/SailowCTD">SailowCTD</a>: our low-tech CTD probe</li>
+        <li><a href="https://github.com/Sailowtech/SailowBuoy">SailowBuoy</a>: a self-powered surface buoy</li>
+      </ul>
+    </div>
+    <div data-l="fr">
+      <h3>Tout est ouvert</h3>
+      <p>Les données, le site et les instruments peuvent être consultés, réutilisés et améliorés :</p>
+      <ul>
+        <li><a href="https://github.com/Sailowtech/Observatory-data">Observatory-data</a> : les mesures et le guide complet (en anglais)</li>
+        <li><a href="https://github.com/Sailowtech/Observatory">Observatory</a> : le code de ce site</li>
+        <li><a href="https://github.com/Sailowtech/SailowCTD">SailowCTD</a> : notre sonde CTD low-tech</li>
+        <li><a href="https://github.com/Sailowtech/SailowBuoy">SailowBuoy</a> : une bouée de surface autonome en énergie</li>
+      </ul>
+    </div>
+    <div data-l="en">
+      <h3>Get in touch</h3>
+      <p>To meet the association or join us: <a href="https://sailowtech.ch">sailowtech.ch</a>.</p>
+      <p>Spotted a mistake in the data? Use the “Report a problem” button of the campaign concerned.</p>
+    </div>
+    <div data-l="fr">
+      <h3>Nous contacter</h3>
+      <p>Pour découvrir l’association ou nous rejoindre : <a href="https://sailowtech.ch/fr/">sailowtech.ch</a>.</p>
+      <p>Une erreur dans les données ? Utilisez le bouton « Signaler un problème » de la campagne concernée.</p>
+    </div>
+  </div>
+</section>
 </main>
 
 <footer class="foot">
   <div class="footgrid">
     <div><b>Sailowtech</b>
       <p data-fr="L’association développe ses propres instruments de mesure et les emmène sur l’eau. Toutes nos mesures validées sont ici, en accès libre.">The association builds its own measuring instruments and takes them out on the water. All our validated measurements are here, open to all.</p>
-      <p><a href="https://sailowtech.ch/fr/">sailowtech.ch</a><br><a href="https://github.com/Sailowtech" data-fr="Notre code et nos données sur GitHub">Our code and data on GitHub</a></p></div>
+      <p><a href="#apropos" data-fr="À propos">About</a><br><a href="https://sailowtech.ch/fr/">sailowtech.ch</a><br><a href="https://github.com/Sailowtech" data-fr="Notre code et nos données sur GitHub">Our code and data on GitHub</a></p></div>
     <div><b data-fr="Données">Data</b><p><a href="#donnees" data-fr="Licences et citation">Licences and citation</a><br><a href="#donnees" data-fr="Accès par programme">Programmatic access</a><br><a href="#contribuer" data-fr="Proposer des mesures">Submit measurements</a></p></div>
     <div><b data-fr="Fonds de carte">Base maps</b><p data-fr="© Esri, swisstopo (relief des lacs swissBATHY3D), contributeurs OpenStreetMap.">© Esri, swisstopo (lake relief swissBATHY3D), OpenStreetMap contributors.</p></div>
   </div>
@@ -239,15 +321,15 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
 <!-- Scripts classiques (pas de modules) : le site marche aussi ouvert directement depuis le dossier -->
-<script src="js/config.js?v=57"></script>
-<script src="js/i18n.js?v=57"></script>
+<script src="js/config.js?v=59"></script>
+<script src="js/i18n.js?v=59"></script>
 <script>Obs.applyLang();</script>
-<script src="js/csv.js?v=57"></script>
-<script src="js/demo-stations.js?v=57"></script>
-<script src="js/demo.js?v=57"></script>
-<script src="js/data.js?v=57"></script>
-<script src="js/map.js?v=57"></script>
-<script src="js/charts.js?v=57"></script>
-<script src="js/app.js?v=57"></script>
+<script src="js/csv.js?v=59"></script>
+<script src="js/demo-stations.js?v=59"></script>
+<script src="js/demo.js?v=59"></script>
+<script src="js/data.js?v=59"></script>
+<script src="js/map.js?v=59"></script>
+<script src="js/charts.js?v=59"></script>
+<script src="js/app.js?v=59"></script>
 </body>
 </html>

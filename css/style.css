@@ -172,6 +172,11 @@ tbody tr:hover td{background:color-mix(in srgb,var(--surface) 60%,transparent)}
 .cols,.cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px}
 .cols2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin-top:16px}
 @media(max-width:760px){.cols,.cols2{grid-template-columns:minmax(0,1fr)}}
+.photos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:24px}
+.photos figure{margin:0}
+.photos img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:var(--r)}
+.photos figcaption{margin-top:6px;font-size:13px;color:var(--mute)}
+@media(max-width:760px){.photos{grid-template-columns:minmax(0,1fr);gap:18px}}
 .cite{background:var(--surface);border-left:3px solid var(--brand);padding:12px 14px;border-radius:0 6px 6px 0;font-size:14px}
 
 /* ---------- stations en continu */
