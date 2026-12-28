@@ -240,9 +240,9 @@ function createMap(el, cfg, onSelect, onZoom) {
       for (const s of list) {
         const on = s.id === selSite || s.hot;     // hot : la sélection est rangée dans cette étiquette
         if (s.grouped) {
-          const html = `<span class="sitem${on ? ' on' : ''}${s.zone || s.sector ? ' zone' : ''}"><b>${s.count}</b><span>${s.name}</span></span>`;
-          L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'sitemark', html, iconSize: null, iconAnchor: [14, 14] }), title: s.name, keyboard: true, riseOnHover: true })
-            .on('click', () => onSelect(s.sector ? { kind: 'sector', id: s.sector } : s.zone ? { kind: 'zone', id: s.zone } : { kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
+          const html = `<span class="sitem${on ? ' on' : ''}${s.zone || s.sector || s.zones ? ' zone' : ''}${s.centred ? ' ctr' : ''}"><b>${s.count}</b><span>${s.name}</span></span>`;
+          L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'sitemark', html, iconSize: null, iconAnchor: s.centred ? [0, 0] : [14, 14] }), title: s.name, keyboard: true, riseOnHover: true })
+            .on('click', () => onSelect(s.zones ? { kind: 'group', zones: s.zones } : s.sector ? { kind: 'sector', id: s.sector } : s.zone ? { kind: 'zone', id: s.zone } : { kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
             .addTo(gSites);
         } else {
           // trait clair bordé de sombre : visible sur l'eau foncée comme sur les fonds clairs
@@ -277,15 +277,15 @@ function createMap(el, cfg, onSelect, onZoom) {
           .addTo(gValues);
       }
     },
-    // minZoom (facultatif) : ne pas rester plus loin que ce zoom, quitte à laisser déborder les bords
-    fit(coords, minZoom) {
+    // minZoom (facultatif) : ne pas rester plus loin que ce zoom, quitte à laisser déborder les bords ; maxZoom : ne pas aller plus près
+    fit(coords, minZoom, maxZoom = 13) {
       if (coords.length) {
         // laisse la place au cadre des filtres posé sur la carte (en haut à gauche, ou en bas sur mobile)
         const box = el.parentElement && el.parentElement.querySelector('.mapctrl');
         const narrow = el.clientWidth < 700;
         const w = box && !narrow ? box.offsetWidth + 70 : 40, h = box && narrow ? box.offsetHeight + 30 : 40;
         const b = L.latLngBounds(coords.map(ll));
-        map.fitBounds(b, { paddingTopLeft: [w, 40], paddingBottomRight: [40, h], maxZoom: 13, animate: false });
+        map.fitBounds(b, { paddingTopLeft: [w, 40], paddingBottomRight: [40, h], maxZoom, animate: false });
         if (minZoom && map.getZoom() < minZoom) {
           // centré dans la partie de la carte que le cadre ne couvre pas
           const c = map.project(b.getCenter(), minZoom).subtract([(w - 40) / 2, (40 - h) / 2]);

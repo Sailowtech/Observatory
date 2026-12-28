@@ -95,6 +95,8 @@ function renderSpanSelect() {
 }
 const SITE_ZOOM = 12;        // en dessous : les mesures d'un lieu sont regroupées sous son étiquette
 const SECTOR_ZOOM = 10.5;    // en dessous : les mesures d'un secteur du lac (Haut-Lac…) n'ont plus qu'une étiquette
+const LAKE_ZOOM = 9.75;      // en dessous : un lac découpé en secteurs n'a plus qu'une étiquette
+const GROUP_ZOOM = 9;        // en dessous : les lacs d'un même groupe (« Suisse », zones.json) partagent une étiquette
 const ZONE_PX = 120;         // une zone dont les mesures tiennent dans moins de 120 px n'a plus qu'une étiquette
 const zoneCache = new Map();
 const zoneAt = (lon, lat) => { const k = key(lat, lon); if (!zoneCache.has(k)) zoneCache.set(k, zoneOf(lon, lat, S.zones)); return zoneCache.get(k); };
@@ -155,9 +157,10 @@ function renderMap(fit) {
     for (const p of points) { const [lon, lat] = p.geometry.coordinates, z = zoneAt(lon, lat); if (z) add(z, lon, lat, p); }
     for (const l of lines.filter(l => l.properties.kind === 'track')) for (const [lon, lat] of l.geometry.coordinates) { const z = zoneAt(lon, lat); if (z) { add(z, lon, lat, l); break; } }
     for (const [z, g] of byZone) {
+      g.lat = g.ll.reduce((a, p) => a + p[0], 0) / g.ll.length; g.lon = g.ll.reduce((a, p) => a + p[1], 0) / g.ll.length;
+      if (S.sectors.some(s => s.zone === z)) { if (g.items.length < 2 || S.map.zoom() >= LAKE_ZOOM) byZone.delete(z); continue; }
       const px = g.ll.map(([a, o]) => S.map.px(a, o)), xs = px.map(p => p[0]), ys = px.map(p => p[1]);
       if (g.items.length < 2 || Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > ZONE_PX) byZone.delete(z);
-      else { g.lat = g.ll.reduce((a, p) => a + p[0], 0) / g.ll.length; g.lon = g.ll.reduce((a, p) => a + p[1], 0) / g.ll.length; }
     }
   }
   const hidden = new Set([...byZone.values()].flatMap(g => g.items));
@@ -189,9 +192,22 @@ function renderMap(fit) {
   const sectorOn = zoneOn ? undefined : selSite ? sectorAt(selSite.lon, selSite.lat) : [...bySector].find(([, g]) => g.items.some(isSel))?.[0];
   const inLabel = s => byZone.has(zoneAt(s.lon, s.lat)) || bySector.has(sectorAt(s.lon, s.lat));   // lieu déjà rangé dans une étiquette plus large
   const siteOn = !zoneOn && !bySector.has(sectorOn) && selPt && grouped.has(selPt.properties.site) ? selPt.properties.site : null;
+  // Étiquettes des zones, au point choisi dans zones.json (milieu du lac) ou au milieu des mesures.
+  const at = (def, g) => def?.label ? { lat: def.label[1], lon: def.label[0], centred: true } : { lat: g.lat, lon: g.lon };
+  let zoneLabels = [...byZone].map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: zoneName(z), ...at(S.zones.find(x => x.name === z), g), grouped: true, count: g.items.length, hot: z === zoneOn }));
+  // Vue la plus large : les lacs d'un même groupe n'ont plus qu'une étiquette, posée sur celui qui a le plus de mesures
+  if (S.map.zoom() < GROUP_ZOOM) {
+    const groupOf = l => S.zones.find(z => z.name === l.zone)?.group;
+    for (const name of new Set(zoneLabels.map(groupOf).filter(Boolean))) {
+      const l = zoneLabels.filter(x => groupOf(x) === name);
+      if (l.length < 2) continue;
+      const main = l.reduce((a, b) => b.count > a.count ? b : a);
+      zoneLabels = [...zoneLabels.filter(x => !l.includes(x)), { ...main, id: 'group:' + name, zone: null, zones: l.map(x => x.zone), name: zoneName(name), count: l.reduce((a, x) => a + x.count, 0), hot: l.some(x => x.hot) }];
+    }
+  }
   S.map.setSites([
-    ...[...byZone].map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: zoneName(z), lat: g.lat, lon: g.lon, grouped: true, count: g.items.length, hot: z === zoneOn })),
-    ...[...bySector].map(([k, g]) => ({ id: 'sector:' + k, sector: k, name: zoneName(k), lat: g.lat, lon: g.lon, grouped: true, count: g.items.length, hot: k === sectorOn })),
+    ...zoneLabels,
+    ...[...bySector].map(([k, g]) => ({ id: 'sector:' + k, sector: k, name: zoneName(k), ...at(S.sectors.find(x => x.name === k), g), grouped: true, count: g.items.length, hot: k === sectorOn })),
     ...[...bySite].filter(([id]) => !inLabel(siteById(id))).map(([id, l]) => {
       const s = siteById(id);
       return { ...s, grouped: grouped.has(id), count: l.length, labelDy: S.map.pxOf(s.lat, s.lon, s.radius_m), hot: id === siteOn };
@@ -227,7 +243,11 @@ function pickProfile(k) {
 function select(s) {
   if (s?.kind === 'zone') {                     // clic sur une zone : on s'en approche, rien d'autre ne change
     const z = S.zones.find(z => z.name === s.id);
-    if (z) S.map.fit(z.polygon);
+    if (z) S.map.fit(z.polygon, S.sectors.some(x => x.zone === z.name) ? LAKE_ZOOM : 0);
+    return;
+  }
+  if (s?.kind === 'group') {                    // clic sur « Suisse » : juste assez près pour voir ses lacs
+    S.map.fit(S.zones.filter(z => s.zones.includes(z.name)).flatMap(z => z.polygon), GROUP_ZOOM, LAKE_ZOOM - .25);
     return;
   }
   if (s?.kind === 'sector') {                   // clic sur un secteur : assez près pour voir ses lieux et ses points
