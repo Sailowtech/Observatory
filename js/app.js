@@ -354,7 +354,7 @@ async function renderSitePage() {
       <div class="mapgrid"><div><div id="lmap" class="map small"></div><p class="note">${L(`Centre ${n2(s.lat)} N, ${n2(s.lon)} E · radius ${n0(s.radius_m)} m: any measurement taken inside this circle belongs to the site.`, `Centre ${n2(s.lat)} N, ${n2(s.lon)} E · rayon ${n0(s.radius_m)} m : toute mesure faite dans ce cercle est rattachée au lieu.`)}</p></div>
         <aside class="panel">
         ${v.some(x => x.c.kind === 'profile') || !v.some(x => x.c.kind === 'plankton') ? `<h3 class="h4">${L('Profiles over time', 'Profils au fil du temps')}</h3><div class="seg" role="group" aria-label="Variable" id="lvars"></div><div id="lchart" class="chart"></div><p class="note caption" id="lcap"></p>` : ''}
-        ${v.some(x => x.c.kind === 'plankton') ? `<h3 class="h4">${L('Plankton composition', 'Composition du plancton')}</h3><div id="lcomp" class="chart"></div><p class="note caption">${L('Share of each taxon among the organisms checked by a person, sample by sample, from oldest to most recent. In brackets: organisms counted.', 'Part de chaque taxon parmi les organismes vérifiés par une personne, échantillon par échantillon, du plus ancien au plus récent. Entre parenthèses : organismes comptés.')}</p>` : ''}</aside></div>
+        ${v.some(x => x.c.kind === 'plankton') ? `<h3 class="h4">${L('Plankton composition', 'Composition du plancton')}</h3><div id="lfew" class="few" hidden></div><div id="lcomp" class="chart"></div><p class="note caption">${L('Share of each taxon among the organisms checked by a person, sample by sample, from oldest to most recent. In brackets: organisms counted.', 'Part de chaque taxon parmi les organismes vérifiés par une personne, échantillon par échantillon, du plus ancien au plus récent. Entre parenthèses : organismes comptés.')}</p>` : ''}</aside></div>
       <h3>${L('All measurements', 'Toutes les mesures')}</h3>
       <div class="scroll"><table><thead><tr><th>${L('Start', 'Début')}</th><th>${L('Campaign', 'Campagne')}</th><th>Type</th><th>${L('Max depth', 'Profondeur max')}</th><th></th></tr></thead><tbody>
       ${all.sort((a, b) => a.t_start < b.t_start ? 1 : -1).map(p => `<tr><td>${fDT(p.t_start)}</td><td>${esc(p.c.name)}</td><td>${KIND[p.c.kind]}</td><td>${p.max_depth != null ? n1(p.max_depth) + ' m' : '–'}</td>
@@ -368,15 +368,25 @@ async function renderSitePage() {
   }
   await Promise.all([renderSiteChart(s, v), renderSitePlankton(s, v)]);
 }
+// Échantillon de plancton trop peu trié pour que ses proportions soient fiables
+const FEW_SHARE = 0.05, FEW_ORGANISMS = 100;
+const fewChecked = s => s.organisms_validated > 0 && (s.organisms_validated < FEW_ORGANISMS || (s.images_total > 0 && s.images_validated / s.images_total < FEW_SHARE));
+const FEW_WHY = () => L('The proportions are only indicative and may not represent the lake.', 'Les proportions sont indicatives et ne représentent pas forcément le lac.');
 // Plancton du lieu : une barre par échantillon, toutes sorties confondues
 async function renderSitePlankton(s, v) {
   const el = $('#lcomp'); if (!el) return;
   const list = (await Promise.all(v.filter(x => x.c.kind === 'plankton').map(async ({ c }) => {
     const R = await rows(c.id);
     return (c.samples || []).filter(x => siteOf(x.lat, x.lon)?.id === s.id)
-      .map(x => ({ t: x.time_utc, name: `${x.id} (${n0(x.organisms_validated)})`, vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id).map(r => [r.variable, +r.value])) }));
+      .map(x => ({ t: x.time_utc, id: x.id, few: fewChecked(x), name: `${x.id} (${n0(x.organisms_validated)})`, vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id).map(r => [r.variable, +r.value])) }));
   }))).flat().sort((a, b) => a.t < b.t ? -1 : 1);
-  if (el.isConnected) composition(el, list);
+  if (!el.isConnected) return;
+  const few = list.filter(x => x.few), w = $('#lfew');
+  if (few.length) {
+    w.hidden = false;
+    w.innerHTML = `<b>${L('Few images checked', 'Peu d’images vérifiées')}</b> ${few.length === list.length && few.length > 1 ? L('in all these samples', 'dans tous ces échantillons') : L('in ', 'dans ') + few.map(x => esc(x.id)).join(', ')}. ${FEW_WHY()}`;
+  }
+  composition(el, list);
 }
 // Parts empilées : les 5 taxons les plus présents en moyenne, le reste regroupé (couleurs fixes, dans cet ordre)
 function composition(el, list) {
@@ -575,6 +585,7 @@ function renderSamplePanel(c, R, p) {
       <button data-pstep="1" aria-label="${L('Next sample', 'Échantillon suivant')}" ${idx < n - 1 ? '' : 'disabled'}>›</button>
     </div>` : ''}
     <h3 class="h4">${L('In this sample', 'Dans cet échantillon')}</h3>
+    ${img && fewChecked(cur) ? `<p class="few"><b>${L('Few images checked', 'Peu d’images vérifiées')}</b>${L(': ', ' : ')}${n0(cur.organisms_validated)} ${cur.organisms_validated > 1 ? L('organisms counted', 'organismes comptés') : L('organism counted', 'organisme compté')}${cur.images_total ? L(` out of ${n0(cur.images_total)} images`, ` sur ${n0(cur.images_total)} images`) : ''}. ${FEW_WHY()}</p>` : ''}
     ${found.length ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3 ? ' class="dim"' : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${img ? esc(grp(x.v)) : x.r.quality_flag === 3 ? L('doubtful', 'douteuse') : ''}</td></tr>`).join('')}</tbody></table>` : `<p class="note">${img ? L('No organism checked yet.', 'Aucun organisme vérifié pour l’instant.') : L('No compound detected.', 'Aucun composé détecté.')}</p>`}
     ${img ? `<p class="note">${L('Share of each taxon among the organisms whose class was checked by a person.', 'Part de chaque taxon parmi les organismes dont la classe a été vérifiée par une personne.')}</p>${gallery(c, cur)}` : ''}
     ${nd.length ? `<p class="note">${img ? L(`Not seen among the checked images of ${esc(cur.id)}: `, `Pas vus parmi les images vérifiées de ${esc(cur.id)} : `) : L(`Not detected in ${esc(cur.id)} (${nd.length}): `, `Non détectés dans ${esc(cur.id)} (${nd.length}) : `)}${nd.map(x => esc(S.cat[x.v].label)).join(', ')}.</p>` : ''}
