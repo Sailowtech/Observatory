@@ -94,6 +94,20 @@ body.has-demo{--demo-h:37px}
 .map.small{height:min(52vh,460px);min-height:300px}
 .mapctrl{position:absolute;top:12px;left:56px;z-index:500;background:var(--raised);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 14px;display:grid;gap:8px;width:300px}
 .mapctrl .types{display:flex;flex-wrap:wrap;gap:0 14px}
+.mapctrl [hidden]{display:none}
+.modes{display:flex;margin:0}
+.modes button{flex:1}
+.legend .key{display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
+.legend .key i{width:11px;height:11px;border-radius:3px;flex:none}
+.legend .key i.dash{border:1.6px dashed #072b5d;border-radius:50%;width:13px;height:13px}
+.legend .warnline{flex-basis:100%;font-size:12px;line-height:1.4}
+.ringmark{background:none;border:0}
+.ring{display:block;position:relative;cursor:pointer}
+.ring svg{display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
+.ring text{font:700 14px Montserrat,Helvetica,Arial,sans-serif;fill:#072b5d}
+.ring .edge{stroke:#072b5d}
+.ring>span{position:absolute;top:100%;left:50%;transform:translate(-50%,-3px);white-space:nowrap;padding:3px 7px;border-radius:9px;background:rgba(255,255,255,.94);color:#072b5d;font:600 12px/1 Montserrat,Helvetica,Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.ringmark.on .edge{stroke:#ffa83e;stroke-width:3.5}
 .explorer .legend{position:absolute;left:12px;bottom:28px;z-index:500;margin:0;background:var(--raised);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:6px 12px;max-width:calc(100% - 24px);min-height:0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;color:var(--mute);margin-top:10px;min-height:22px}
 .legend:empty{display:none}
@@ -108,10 +122,13 @@ body.has-demo{--demo-h:37px}
 .side .panel{padding:20px;flex:1}
 @media(max-width:960px){
   .explorer{grid-template-columns:minmax(0,1fr);height:auto}
-  .mapwrap{height:60vh}
+  /* petit écran : filtres au-dessus de la carte et légende en dessous, rien ne la recouvre */
+  .mapwrap{display:flex;flex-direction:column}
+  .explorer .map{position:relative;inset:auto;order:2;height:56vh;min-height:320px}
   .side{border-left:0;border-top:1px solid var(--line);overflow:visible}
-  .mapctrl{left:12px;right:12px;width:auto;top:auto;bottom:12px}
-  .explorer .legend{bottom:auto;top:12px;left:56px}
+  .mapctrl{position:static;order:1;width:auto;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;grid-template-columns:1fr 1fr;gap:8px 12px}
+  .mapctrl .modes,.mapctrl .types,#taxonbox{grid-column:1/-1}
+  .explorer .legend{position:static;order:3;max-width:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:8px 14px}
 }
 
 /* ---------- panneau de détail */

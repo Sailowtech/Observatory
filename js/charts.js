@@ -124,12 +124,12 @@ function samplesChart(el, items, yTitle, unit) {
 // Composition des échantillons (plancton) : une barre empilée par échantillon, un segment par groupe (part en %).
 // samples : [{ name, main, shares: { clé: % } }] ; groups : [{ key, label }], 5 au plus dans l'ordre fixe des couleurs,
 // plus « _other » en gris.
-const GROUP_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'];
+const GROUP_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'], OTHER_COLOR = '#5b6673';
 function compositionChart(el, samples, groups) {
   const acc = color('--acc'), x = samples.map(s => s.name);
   const data = groups.map((g, i) => ({
     type: 'bar', name: g.label, x, y: samples.map(s => s.shares[g.key] || 0),
-    marker: { color: g.key === '_other' ? '#5b6673' : GROUP_COLORS[i], line: { color: '#ffffff', width: 2 } },
+    marker: { color: g.color || (g.key === '_other' ? OTHER_COLOR : GROUP_COLORS[i]), line: { color: '#ffffff', width: 2 } },
     hovertemplate: `${g.label} : %{y:.1f} %<extra>%{x}</extra>`.replace(' : ', Obs.L(': ', ' : '))
   }));
   Plotly.react(el, data, layout({ barmode: 'stack', bargap: .25, showlegend: true,
@@ -141,5 +141,5 @@ function compositionChart(el, samples, groups) {
 }
 
 const resizeCharts = root => root.querySelectorAll('.js-plotly-plot').forEach(el => Plotly.Plots.resize(el));
-  Object.assign(Obs, { profileChart, seriesChart, stationChart, timeProfilesChart, samplesChart, compositionChart, resizeCharts });
+  Object.assign(Obs, { profileChart, seriesChart, stationChart, timeProfilesChart, samplesChart, compositionChart, GROUP_COLORS, OTHER_COLOR, resizeCharts });
 })();

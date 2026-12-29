@@ -160,6 +160,29 @@ function ramp(t) {
   return `rgb(${S[i].map((x, k) => Math.round(x + (S[i + 1][k] - x) * f)).join(',')})`;
 }
 
+// Marqueur du mode Plancton. parts : [{ share, color }] (en %) → anneau ; size : { share, color } → disque dont
+// l'aire suit la part. Contour en pointillé : tri des images en cours.
+function ringSvg(r) {
+  const R = r.group ? 27 : 18, c = R + 5, w = r.group ? 10 : 8, mid = R - w / 2, C = 2 * Math.PI * mid;
+  let s = '';
+  if (r.size) {
+    const q = r.size.share > 0 ? Math.max(3, R * Math.sqrt(r.size.share / 100)) : 0;
+    s = `<circle cx="${c}" cy="${c}" r="${R}" fill="#fff" fill-opacity=".72" stroke="#fff"/>` + (q ? `<circle cx="${c}" cy="${c}" r="${q}" fill="${r.size.color}"/>` : `<circle cx="${c}" cy="${c}" r="4" fill="none" stroke="#5b6673" stroke-width="1.5"/>`);
+  } else {
+    const total = r.parts.reduce((a, p) => a + p.share, 0) || 1, gap = r.parts.length > 1 ? 1.5 : 0;
+    let at = 0;
+    s = `<circle cx="${c}" cy="${c}" r="${R + 1}" fill="#fff"/>`;
+    for (const p of r.parts) {
+      const len = C * p.share / total;
+      s += `<circle cx="${c}" cy="${c}" r="${mid}" fill="none" stroke="${p.color}" stroke-width="${w}" stroke-dasharray="${Math.max(.6, len - gap)} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 ${c} ${c})"/>`;
+      at += len;
+    }
+    if (r.count > 1) s += `<text x="${c}" y="${c}" dy=".36em" text-anchor="middle">${r.count}</text>`;
+  }
+  s += `<circle class="edge" cx="${c}" cy="${c}" r="${R + 2.5}" fill="none" stroke-width="1.6"${r.partial ? ' stroke-dasharray="4 3"' : ''}/>`;
+  return `<svg width="${2 * c}" height="${2 * c}" viewBox="0 0 ${2 * c} ${2 * c}" aria-hidden="true">${s}</svg>`;
+}
+
 function createMap(el, cfg, onSelect, onZoom) {
   // fadeAnimation coupé : sinon, quand le navigateur ralentit l'animation (onglet en arrière-plan),
   // les tuiles du zoom précédent restent affichées (noms de lieux géants et flous)
@@ -192,7 +215,8 @@ function createMap(el, cfg, onSelect, onZoom) {
   const gLines = L.layerGroup().addTo(map), gValues = L.layerGroup().addTo(map);
   const gSites = L.layerGroup().addTo(map);
   let sites = [], selSite = null;
-  const gPoints = L.layerGroup().addTo(map), gStations = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map);
+  const gPoints = L.layerGroup().addTo(map), gStations = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map), gRings = L.layerGroup().addTo(map);
+  let rings = [];
   if (onZoom) map.on('zoomend', () => onZoom(map.getZoom()));
   const ll = ([lon, lat]) => [lat, lon];
   let stKey = '';
@@ -254,6 +278,18 @@ function createMap(el, cfg, onSelect, onZoom) {
         }
       }
     },
+    // Mode Plancton : un anneau (ou un disque) par échantillon, ou par lac et par secteur vus de loin
+    setRings(list) {
+      gRings.clearLayers();
+      rings = list.map(r => {
+        const n = (r.group ? 27 : 18) * 2 + 10;
+        const html = `<span class="ring">${ringSvg(r)}${r.label ? `<span>${r.label}</span>` : ''}</span>`;
+        const m = L.marker([r.lat, r.lon], { icon: L.divIcon({ className: 'ringmark', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2] }), title: r.title, alt: r.title, keyboard: true, riseOnHover: true })
+          .on('click', () => r.open()).addTo(gRings);
+        m.getElement()?.setAttribute('aria-label', r.title);
+        return { m, has: r.has };
+      });
+    },
     zoom: () => map.getZoom(),
     px(lat, lon) { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; },
     // pixels entre le centre d'un lieu et le bord de son cercle, au zoom actuel (pour placer l'étiquette)
@@ -263,6 +299,10 @@ function createMap(el, cfg, onSelect, onZoom) {
       gSel.clearLayers();
       const site = s && s.kind === 'site' ? s.id : null;
       if (site !== selSite) { selSite = site; this.setSites(sites); }
+      if (rings.length) {                               // mode Plancton : l'anneau lui-même passe en orange
+        rings.forEach(r => r.m.getElement()?.classList.toggle('on', !!(s && s.cid && r.has(s))));
+        return;
+      }
       if (site || sites.some(x => x.hot && x.grouped)) return;   // sélection cachée dans une étiquette orange
       // même renderer que les points : un second canvas recouvrirait la carte et bloquerait les clics
       if (s && s.kind !== 'track' && s.lat != null) L.circleMarker([s.lat, s.lon], { renderer, radius: s.kind === 'station' ? 17 : 13, color: '#ffa83e', weight: 3, fill: false, interactive: false }).addTo(gSel);
@@ -280,10 +320,9 @@ function createMap(el, cfg, onSelect, onZoom) {
     // minZoom (facultatif) : ne pas rester plus loin que ce zoom, quitte à laisser déborder les bords ; maxZoom : ne pas aller plus près
     fit(coords, minZoom, maxZoom = 13) {
       if (coords.length) {
-        // laisse la place au cadre des filtres posé sur la carte (en haut à gauche, ou en bas sur mobile)
+        // laisse la place au cadre des filtres quand il est posé sur la carte (en haut à gauche ; sur petit écran il est au-dessus)
         const box = el.parentElement && el.parentElement.querySelector('.mapctrl');
-        const narrow = el.clientWidth < 700;
-        const w = box && !narrow ? box.offsetWidth + 70 : 40, h = box && narrow ? box.offsetHeight + 30 : 40;
+        const w = box && getComputedStyle(box).position === 'absolute' ? box.offsetWidth + 90 : 40, h = 40;
         const b = L.latLngBounds(coords.map(ll));
         map.fitBounds(b, { paddingTopLeft: [w, 40], paddingBottomRight: [40, h], maxZoom, animate: false });
         if (minZoom && map.getZoom() < minZoom) {

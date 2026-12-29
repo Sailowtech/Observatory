@@ -28,7 +28,7 @@ texts();
 const ICON = { ok: '✓', info: 'i', warn: '!', err: '✕' };
 const badge = s => `<span class="badge b-${s}">${STATUS[s]}</span>`;
 
-const S = { be: null, view: 'carte', fmap: null, zones: [], sites: [], sectors: [], span: 'all', cat: {}, camps: [], stations: [], perm: [], latest: [], period: '7j', sv: null, sel: null, pv: null, cache: new Map(), text: '', file: null, table: null, checks: [], map: null, fitted: false };
+const S = { be: null, view: 'carte', mode: 'all', taxon: '', plk: null, fmap: null, zones: [], sites: [], sectors: [], span: 'all', cat: {}, camps: [], stations: [], perm: [], latest: [], period: '7j', sv: null, sel: null, pv: null, cache: new Map(), text: '', file: null, table: null, checks: [], map: null, fitted: false };
 const dataBase = () => S.be.base || 'https://sailowtech.github.io/Observatory-data/';
 // Le panneau de mesures s'affiche sur la carte, ou dans l'onglet Graphique d'une fiche
 const panelEl = () => S.view === 'fiche' ? $('#fpanel') : $('#panel');
@@ -124,16 +124,151 @@ function renderHeader() {
 // ---------------------------------------------------------------- carte
 function renderCampSelect() {
   const f = $('#f-camp'), cur = f.value;
-  f.innerHTML = `<option value="all">${L('Overview', 'Vue d’ensemble')}</option>` + pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''))
+  f.innerHTML = `<option value="all">${L('Overview', 'Vue d’ensemble')}</option>` + pub().filter(c => S.mode === 'all' || c.kind === S.mode).sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''))
     .map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   f.value = [...f.options].some(o => o.value === cur) ? cur : 'all';
 }
+
+// ---- mode Plancton : la composition de chaque échantillon à la place des points
+// Couleur fixe par taxon, la même sur la carte et dans tous les graphiques de composition ; les autres sont en gris.
+const MAIN_TAXA = ['asterionella', 'fragilaria_crotonensis', 'dinobryon', 'zooplankton', 'diatoma_tenuis'];
+const taxonColor = v => Obs.GROUP_COLORS[MAIN_TAXA.indexOf(v)] || Obs.OTHER_COLOR;
+const taxonLabel = v => v === '_other' ? L('Other taxa', 'Autres taxons') : S.cat[v]?.label || v;
+function mainShares(vals) {
+  const out = {};
+  for (const [v, x] of Object.entries(vals)) if (x) { const k = MAIN_TAXA.includes(v) ? v : '_other'; out[k] = (out[k] || 0) + x; }
+  return out;
+}
+const inOrder = shares => [...MAIN_TAXA, '_other'].filter(k => shares[k] > 0);
+// Moyenne des échantillons, chacun comptant autant quel que soit son nombre d'organismes
+function meanVals(l) {
+  const out = {};
+  for (const s of l) for (const [v, x] of Object.entries(s.vals)) out[v] = (out[v] || 0) + x / l.length;
+  return out;
+}
+async function loadPlankton() {
+  const l = await Promise.all(pub().filter(c => c.kind === 'plankton').map(async c => {
+    const R = await rows(c.id);
+    return (c.samples || []).map(x => ({ cid: c.id, id: x.id, lat: +x.lat, lon: +x.lon, t: x.time_utc, n: x.organisms_validated, partial: !!x.sorting || fewChecked(x), zone: zoneAt(+x.lon, +x.lat),
+      vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id && r.quality_flag !== 4).map(r => [r.variable, +r.value])) })).filter(x => Object.keys(x.vals).length);
+  }));
+  return l.flat();
+}
+function setMode(m) {
+  S.mode = m;
+  document.querySelectorAll('#f-mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  $('#types').hidden = m !== 'all'; $('#taxonbox').hidden = m !== 'plankton';
+  renderCampSelect();
+}
+const RING_PX = 42;          // deux anneaux plus proches que ça à l'écran n'en font plus qu'un
+function ringGroups(list) {
+  const z = S.map.zoom(), g = new Map(), add = (k, o, s) => { if (!g.has(k)) g.set(k, { ...o, l: [] }); g.get(k).l.push(s); };
+  for (const s of list) {
+    const sector = z >= LAKE_ZOOM && z < SECTOR_ZOOM && sectorAt(s.lon, s.lat);
+    if (sector) add('s:' + sector, { name: sector, def: S.sectors.find(x => x.name === sector) }, s);
+    else if (z < SECTOR_ZOOM && s.zone) add('z:' + s.zone, { name: s.zone, def: S.zones.find(x => x.name === s.zone) }, s);
+    else add(s.cid + s.id, {}, s);
+  }
+  let out = [...g.values()].map(x => ({ ...x, lat: x.def?.label && x.l.length > 1 ? x.def.label[1] : x.l.reduce((a, s) => a + s.lat, 0) / x.l.length, lon: x.def?.label && x.l.length > 1 ? x.def.label[0] : x.l.reduce((a, s) => a + s.lon, 0) / x.l.length }));
+  // Anneaux qui se toucheraient : réunis, les deux plus proches d'abord
+  for (;;) {
+    const px = out.map(o => S.map.px(o.lat, o.lon));
+    let best = null;
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+      const d = Math.hypot(px[i][0] - px[j][0], px[i][1] - px[j][1]), min = RING_PX + (out[i].l.length > 1 ? 9 : 0) + (out[j].l.length > 1 ? 9 : 0);
+      if (d < min && (!best || d < best.d)) best = { i, j, d };
+    }
+    if (!best) break;
+    const a = out[best.i], b = out[best.j], l = [...a.l, ...b.l], n = l.length, w = k => (a[k] * a.l.length + b[k] * b.l.length) / n;
+    out = [...out.filter(o => o !== a && o !== b), { l, lat: w('lat'), lon: w('lon') }];
+  }
+  out = out.map(o => {
+    if (o.name || o.l.length < 2) return o;
+    // nom commun aux échantillons réunis : le lieu, le secteur, le lac, puis le groupe de lacs (« Suisse »)
+    for (const f of [s => siteOf(s.lat, s.lon)?.name, s => sectorAt(s.lon, s.lat), s => s.zone, s => S.zones.find(x => x.name === s.zone)?.group]) {
+      const k = f(o.l[0]); if (k && o.l.every(s => f(s) === k)) return { ...o, name: k };
+    }
+    return o;
+  });
+  // un secteur coupé en plusieurs anneaux : son nom ne serait vrai pour aucun, on ne l'écrit pas sur la carte
+  return out.map(o => ({ ...o, tag: o.name && out.filter(x => x.name === o.name).length === 1 ? o.name : null }));
+}
+const pct = v => `${v > 0 && v < 1 ? '< 1' : n0(v)} %`;
+let plkTok = 0;
+async function renderPlanktonMap(fit) {
+  const tok = ++plkTok, map = S.map;
+  map.setData({ points: [], lines: [] }); map.setSites([]); map.setStations([]); map.values([]);
+  if (!S.plk) {
+    let l;
+    try { l = await loadPlankton(); } catch (e) { return fail(e, L('Plankton', 'Plancton')); }
+    if (tok !== plkTok || S.mode !== 'plankton') return;
+    S.plk = l;
+    renderTaxa();
+  }
+  const list = S.plk.filter(s => inSpan(s.t)), tx = S.taxon;
+  map.setRings(ringGroups(list).map(o => {
+    const many = o.l.length > 1, vals = meanVals(o.l), sh = mainShares(vals), one = o.l[0];
+    const head = many ? `${o.name ? zoneName(o.name) + L(': ', ' : ') : ''}${L(`mean of ${o.l.length} samples`, `moyenne de ${o.l.length} échantillons`)}` : `${one.id}, ${fDate(one.t)}`;
+    const partial = o.l.some(s => s.partial);
+    const text = tx ? `${taxonLabel(tx)} ${pct(vals[tx] || 0)}` : inOrder(sh).map(k => `${taxonLabel(k)} ${pct(sh[k])}`).join(', ');
+    const name = many ? (o.tag ? esc(zoneName(o.tag)) : '') : map.zoom() >= SITE_ZOOM ? esc(one.id) : '';
+    return {
+      lat: o.lat, lon: o.lon, group: many, count: o.l.length, partial,
+      ...(tx ? { size: { share: vals[tx] || 0, color: MAIN_TAXA.includes(tx) ? taxonColor(tx) : '#1b708a' } } : { parts: inOrder(sh).map(k => ({ share: sh[k], color: taxonColor(k) })) }),
+      label: tx ? `${name ? name + ' · ' : ''}${pct(vals[tx] || 0)}` : name,
+      title: `${head}. ${text}${partial ? L('. Sorting in progress', '. Tri en cours') : ''}`,
+      has: s => o.l.some(x => x.cid === s.cid && (s.cast ? x.id === s.cast : key(x.lat, x.lon) === key(s.lat, s.lon))),
+      open: () => {
+        const spread = new Set(o.l.map(s => key(s.lat, s.lon))).size > 1;
+        if (many && spread && map.zoom() < 16) return map.fit(o.l.map(s => [s.lon, s.lat]), Math.min(16, map.zoom() + 1), 16);
+        select({ cid: one.cid, kind: 'plankton', lat: one.lat, lon: one.lon, cast: one.id });
+      }
+    };
+  }));
+  map.select(S.sel);
+  planktonLegend(list);
+  if (fit) map.fit(list.map(s => [s.lon, s.lat]));
+}
+function renderTaxa() {
+  const f = $('#f-taxon'), all = [...new Set((S.plk || []).flatMap(s => Object.keys(s.vals)))].sort((a, b) => taxonLabel(a).localeCompare(taxonLabel(b)));
+  f.innerHTML = `<option value="">${L('All (composition)', 'Tous (composition)')}</option>` + all.map(v => `<option value="${esc(v)}">${esc(taxonLabel(v))}</option>`).join('');
+  if (S.plk && !all.includes(S.taxon)) S.taxon = '';
+  f.value = S.taxon;
+}
+function planktonLegend(list) {
+  const el = $('#legend');
+  if (!list.length) { el.innerHTML = `<span>${L('No plankton sample in this period.', 'Aucun échantillon de plancton dans cette période.')}</span>`; return; }
+  const seen = new Set(list.flatMap(s => Object.keys(mainShares(s.vals))));
+  el.innerHTML = (S.taxon ? `<span>${L('Coloured area: share of ', 'Surface colorée : part de ')}<b>${esc(taxonLabel(S.taxon))}</b></span>`
+    : [...MAIN_TAXA, '_other'].filter(k => seen.has(k)).map(k => `<span class="key"><i style="background:${taxonColor(k)}"></i>${esc(taxonLabel(k))}</span>`).join(''))
+    + (list.some(s => s.partial) ? `<span class="key"><i class="dash"></i>${L('sorting in progress', 'tri en cours')}</span>` : '')
+    + `<span class="warnline">${L('Nets, seasons and progress of the sorting differ: compare lakes with care.', 'Filets, saisons et avancement du tri diffèrent : à comparer avec prudence.')}</span>`;
+}
+// Panneau de droite sans sélection : une barre par lac
+async function renderLakesPanel(p, tok) {
+  if (!S.plk) p.innerHTML = `<p class="note">${L('Loading measurements…', 'Chargement des mesures…')}</p>`;
+  let all;
+  try { all = S.plk || await loadPlankton(); } catch (e) { p.innerHTML = `<p>${esc(e.message)}</p>`; return; }
+  if (tok !== panelTok || S.mode !== 'plankton') return;
+  const by = new Map();
+  for (const s of all.filter(s => inSpan(s.t))) { const k = s.zone || L('Elsewhere', 'Ailleurs'); if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
+  p.innerHTML = `<h2>${L('Plankton by lake', 'Plancton par lac')}</h2>
+    <p>${L('Click a ring on the map to zoom in, then to open a sample.', 'Cliquez sur un anneau de la carte pour vous approcher, puis pour ouvrir un échantillon.')}</p>
+    ${by.size ? `<div id="zcomp" class="chart"></div>
+    <p class="note caption">${L('Mean of the samples of each lake (number in brackets), among the organisms checked by a person. These are shares, not quantities.', 'Moyenne des échantillons de chaque lac (nombre entre parenthèses), parmi les organismes vérifiés par une personne. Ce sont des parts, pas des quantités.')}</p>
+    <p class="few">${L('<b>To compare with care:</b> the nets, the seasons and the progress of the sorting are not the same from one lake to another.', '<b>À comparer avec prudence :</b> les filets, les saisons et l’avancement du tri ne sont pas les mêmes d’un lac à l’autre.')}</p>`
+    : `<p class="note">${L('No plankton sample in this period.', 'Aucun échantillon de plancton dans cette période.')}</p>`}`;
+  if (by.size) composition($('#zcomp'), [...by].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => ({ name: `${zoneName(k)} (${l.length})`, vals: meanVals(l) })));
+}
 // La liste « Campagne » ne cache rien : elle sert à aller voir une campagne (zoom + sélection).
 function visible() {
+  if (S.mode === 'plankton') return pub().filter(c => c.kind === 'plankton');
   const k = { profile: $('#k-profile').checked, track: $('#k-track').checked, fixed: $('#k-fixed').checked, sample: $('#k-sample').checked, plankton: $('#k-plankton').checked };
   return pub().filter(c => k[c.kind]);
 }
 function renderMap(fit) {
+  if (S.mode === 'plankton') return renderPlanktonMap(fit);
+  S.map.setRings([]);
   const vis = visible(), points = [], lines = [], coords = [];
   const wide = S.map.zoom() < SITE_ZOOM, bySite = new Map();
   for (const c of vis) {
@@ -259,6 +394,7 @@ function select(s) {
     const site = siteById(s.id), l = posAtSite(s.id);
     if (S.view !== 'fiche' && site) { if (S.map.zoom() < SITE_ZOOM + 1) S.map.fit(l.length ? l.map(p => [p.lon, p.lat]) : [[site.lon, site.lat]]); }
   }
+  if (S.mode === 'plankton' && s && s.kind !== 'plankton') setMode('all');
   S.sel = s;
   if ($('#f-camp')) $('#f-camp').value = s?.cid && [...$('#f-camp').options].some(o => o.value === s.cid) ? s.cid : 'all';
   renderMap(false);
@@ -309,6 +445,7 @@ function profileBins(rows, step) {
 function openCampaign(cid, pos) {
   const c = camp(cid), st = stOf(cid);
   if (!c || !st.length) return;
+  if (S.mode === 'plankton' && c.kind !== 'plankton') setMode('all');
   $('#f-camp').value = c.status === 'validated' ? cid : 'all';
   $('#k-' + c.kind).checked = true;
   if (!st.every(s => inSpan(s.t_start))) { S.span = 'all'; $('#f-span').value = 'all'; }
@@ -390,16 +527,10 @@ async function renderSitePlankton(s, v) {
   w.innerHTML = warn.join('<br>');
   composition(el, list);
 }
-// Parts empilées : les 5 taxons les plus présents en moyenne, le reste regroupé (couleurs fixes, dans cet ordre)
+// Parts empilées : les taxons principaux dans leur couleur fixe (celle de la carte), le reste regroupé
 function composition(el, list) {
-  const taxa = [...new Set(list.flatMap(s => Object.keys(s.vals)))];
-  const mean = v => list.reduce((t, s) => t + (s.vals[v] || 0), 0) / list.length;
-  const top = taxa.slice().sort((a, b) => mean(b) - mean(a)).slice(0, 5), keys = taxa.length > top.length ? [...top, '_other'] : top;
-  Obs.compositionChart(el, list.map(s => {
-    const shares = {};
-    for (const v of taxa) if (s.vals[v]) { const k = top.includes(v) ? v : '_other'; shares[k] = (shares[k] || 0) + s.vals[v]; }
-    return { name: s.name, main: s.main, shares };
-  }), keys.map(k => ({ key: k, label: k === '_other' ? L('Other taxa', 'Autres taxons') : S.cat[k]?.label || k })));
+  const bars = list.map(s => ({ name: s.name, main: s.main, shares: mainShares(s.vals) }));
+  Obs.compositionChart(el, bars, [...MAIN_TAXA, '_other'].filter(k => bars.some(s => s.shares[k])).map(k => ({ key: k, label: taxonLabel(k), color: taxonColor(k) })));
 }
 async function renderSiteChart(s, v) {
   const el = $('#lchart'); if (!el) return;
@@ -435,6 +566,7 @@ async function renderPanel() {
   if (S.sel?.kind === 'site' && siteById(S.sel.id)) return renderSitePanel();
   delete p.dataset.sid;
   const c = S.sel && camp(S.sel.cid);
+  if (!c && S.mode === 'plankton' && S.view !== 'fiche') return renderLakesPanel(p, tok);
   if (!c) {
     const latest = pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || '')).slice(0, 6);
     const sts = S.perm.filter(s => posOf(s));
@@ -630,6 +762,7 @@ const varsOf = st => [...new Set(st.deployments.flatMap(d => d.variables))].filt
 function openStation(sid) {
   const st = permSt(sid), p = st && posOf(st);
   if (!st) return;
+  if (S.mode === 'plankton') setMode('all');
   $('#f-camp').value = 'all'; $('#k-fixed').checked = true;
   S.sel = { sid, kind: 'station', lat: p?.[0] ?? null, lon: p?.[1] ?? null };
   location.hash = 'carte';
@@ -1296,13 +1429,13 @@ function route() {
   if (v === 'contribuer') showCtab();
 }
 function renderAll() {
-  renderHeader(); renderCampSelect(); renderSpanSelect(); renderMap(!S.fitted); S.fitted = true;
+  renderHeader(); renderCampSelect(); renderSpanSelect(); renderTaxa(); renderMap(!S.fitted); S.fitted = true;
   renderPanel(); renderCampaigns(); renderContrib(); renderStationsPage();
   if (S.view === 'fiche') { ficheKey = null; renderFiche(); }
   if (S.view === 'lieu') { siteKey = null; renderSitePage().catch(e => fail(e, L('Site', 'Lieu'))); }
 }
 async function reload() {
-  S.cache.clear();
+  S.cache.clear(); S.plk = null;
   [S.camps, S.stations, S.perm, S.latest, S.sites, S.sectors] = await Promise.all([S.be.campaigns(), S.be.stations(), S.be.permStations(), S.be.latest(), S.be.sites ? S.be.sites() : [], S.be.sectors ? S.be.sectors() : []]);
   renderAll();
 }
@@ -1322,8 +1455,17 @@ function wire() {
   $('#f-span').addEventListener('change', e => {   // on reste au même endroit
     S.span = e.target.value;
     if (S.sel && !selInSpan()) { S.sel = null; $('#f-camp').value = 'all'; renderPanel(); }
+    else if (!S.sel && S.mode === 'plankton') renderPanel();
     renderMap(false);
   });
+  $('#f-mode').addEventListener('click', e => {
+    const m = e.target.closest('[data-mode]')?.dataset.mode;
+    if (!m || m === S.mode) return;
+    if (m === 'plankton' && S.sel?.kind !== 'plankton') S.sel = null;
+    if (m === 'all') $('#k-plankton').checked = $('#k-plankton').checked || !!S.sel;
+    setMode(m); renderMap(m === 'plankton' && !S.sel && S.map.zoom() < GROUP_ZOOM); renderPanel();   // vue du monde : on s'approche des lacs
+  });
+  $('#f-taxon').addEventListener('change', e => { S.taxon = e.target.value; renderMap(false); });
   $('#f-camp').addEventListener('change', e => {
     if (e.target.value !== 'all') return openCampaign(e.target.value);
     S.sel = null; renderMap(true); renderPanel();
