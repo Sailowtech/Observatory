@@ -1,0 +1,198 @@
+// État du site (S) et accès aux données chargées : campagnes, stations, lieux, période choisie, zones de la carte.
+(function () {
+const {
+  zoneOf, L, $, key, esc, n1
+} = Obs;
+
+// Tout ce que les pages partagent
+const S = {
+  // données lues au démarrage (voir js/data.js)
+  be: null,                 // accès aux données : dépôt GitHub, ou démonstration
+  cat: {},                  // grandeurs (variables.json), par nom
+  camps: [], stations: [],  // campagnes ; leurs points de mesure
+  perm: [], latest: [],     // stations en continu ; leurs dernières mesures
+  zones: [], sectors: [], sites: [],
+  cache: new Map(),         // mesures déjà lues, par campagne
+  plk: null,                // échantillons de plancton, pour le mode Plancton
+
+  // ce qui est affiché
+  view: 'carte',            // page ouverte
+  mode: 'all', taxon: '',   // mode de la carte ('all' ou 'plankton') et espèce choisie
+  span: 'all',              // période de la carte
+  sel: null,                // sélection : { kind, cid, lat, lon… }
+  pv: null, sv: null, lv: null,   // grandeur affichée : campagne, station, lieu
+  period: '7j',             // période du graphique d'une station
+  profiles: null,           // profils ou échantillons que l'on peut faire défiler
+  map: null, fmap: null, lmap: null,   // cartes : accueil, fiche, lieu
+  fitted: false,            // la carte a-t-elle déjà été cadrée ?
+  panelTok: 0,              // numéro du dernier affichage du panneau : une réponse arrivée trop tard est ignorée
+  ficheKey: null, siteKey: null,   // fiche et lieu déjà affichés
+
+  // formulaires de contribution
+  text: '', file: null, table: null, checks: [], pok: false
+};
+
+const dataBase = () => S.be.base || 'https://sailowtech.github.io/Observatory-data/';
+// Le panneau de mesures s'affiche sur la carte, ou dans l'onglet Graphique d'une fiche
+const panelEl = () => S.view === 'fiche' ? $('#fpanel') : $('#panel');
+const curMap = () => S.view === 'fiche' ? S.fmap : S.map;
+const camp = id => S.camps.find(c => c.id === id);
+const pub = () => S.camps.filter(c => c.status === 'validated');
+const stOf = cid => S.stations.filter(s => s.campaign_id === cid);
+const nOf = cid => stOf(cid).reduce((a, s) => a + +s.n, 0);
+const permSt = sid => S.perm.find(s => s.id === sid);
+const latestOf = sid => S.latest.filter(m => m.station_id === sid);
+const lastTime = sid => latestOf(sid).reduce((a, m) => !a || m.time > a ? m.time : a, null);
+// Active : une mesure dans les 2 dernières heures (les stations envoient leurs mesures toutes les heures)
+const isLive = st => {
+  const t = lastTime(st.id);
+  return !!t && Date.now() - Date.parse(t) < Math.max(3 * st.interval_s, 7200) * 1000;
+};
+
+const posOf = st => {                       // station mobile : dernière position connue
+  if (st.lat != null) return [st.lat, st.lon];
+  const m = latestOf(st.id).filter(m => m.lat != null).sort((a, b) => a.time < b.time ? 1 : -1)[0];
+  return m ? [m.lat, m.lon] : null;
+};
+
+const startOf = cid => stOf(cid).reduce((a, s) => !a || s.t_start < a ? s.t_start : a, null);
+
+// ---- lieux et période
+// Distance en mètres (assez précise à l'échelle d'un lac)
+const distM = (a1, o1, a2, o2) => {
+  const k = Math.PI / 180, x = (o2 - o1) * k * Math.cos((a1 + a2) / 2 * k), y = (a2 - a1) * k;
+  return Math.hypot(x, y) * 6371e3;
+};
+
+const siteById = id => S.sites.find(s => s.id === id);
+// Lieu suivi d'une position : le plus proche dont le rayon la contient
+function siteOf(lat, lon) {
+  let best = null, bd = Infinity;
+  for (const s of S.sites) {
+    const d = distM(+lat, +lon, s.lat, s.lon);
+    if (d <= s.radius_m && d < bd) { best = s; bd = d; }
+  }
+  return best;
+}
+
+// Mesures ponctuelles rattachées à un lieu (toutes périodes) : profils, échantillons, plancton.
+// Les trajets le traversent seulement : ils n'en font pas partie.
+const AT_SITE = new Set(['profile', 'sample', 'plankton']);
+const posAtSite = id => S.stations.filter(p => {
+  const c = camp(p.campaign_id);
+  return c?.status === 'validated' && AT_SITE.has(c.kind) && siteOf(p.lat, p.lon)?.id === id;
+});
+
+// Période choisie sous la carte : 'all', '12m' ou une année
+function inSpan(t) {
+  if (S.span === 'all' || !t) return true;
+  if (S.span === '12m') return Date.now() - Date.parse(t) <= 365.25 * 864e5;
+  return t.slice(0, 4) === S.span;
+}
+
+// La sélection a-t-elle encore quelque chose à montrer dans la période choisie ?
+// Point d'une campagne : ce point-là (ou, pour un trajet, n'importe quel point) ; lieu : une de ses mesures.
+function selInSpan() {
+  const s = S.sel;
+  if (s.kind === 'site') return posAtSite(s.id).some(p => inSpan(p.t_start));
+  if (!s.cid) return true;
+  const pts = S.stations.filter(p => p.campaign_id === s.cid);
+  const here = s.lat != null ? pts.filter(p => key(p.lat, p.lon) === key(s.lat, s.lon)) : [];
+  return (here.length ? here : pts).some(p => inSpan(p.t_start));
+}
+
+const SITE_ZOOM = 12;        // en dessous : les mesures d'un lieu sont regroupées sous son étiquette
+const SECTOR_ZOOM = 10.5;    // en dessous : les mesures d'un secteur du lac (Haut-Lac…) n'ont plus qu'une étiquette
+const LAKE_ZOOM = 9.75;      // en dessous : un lac découpé en secteurs n'a plus qu'une étiquette
+const GROUP_ZOOM = 9;        // en dessous : les lacs d'un même groupe (« Suisse », zones.json) partagent une étiquette
+const ZONE_PX = 120;         // une zone dont les mesures tiennent dans moins de 120 px n'a plus qu'une étiquette
+const zoneCache = new Map();
+const zoneAt = (lon, lat) => {
+  const k = key(lat, lon);
+  if (!zoneCache.has(k)) zoneCache.set(k, zoneOf(lon, lat, S.zones));
+  return zoneCache.get(k);
+};
+
+// Secteur d'une position (sectors.json) : contours larges, donc valables seulement dans leur zone (le Haut-Lac
+// n'est pas le lac de Bret)
+const sectorAt = (lon, lat) => {
+  const z = zoneAt(lon, lat);
+  return z && zoneOf(lon, lat, S.sectors.filter(s => s.zone === z));
+};
+
+function rows(cid) {
+  if (!S.cache.has(cid)) S.cache.set(cid, S.be.measurements(cid).catch(e => { S.cache.delete(cid); throw e; }));
+  return S.cache.get(cid);
+}
+
+// Profils d'une campagne : même position, mais séparés s'il y a plus de 5 min sans mesure
+// (plusieurs descentes au même endroit). Renvoie r => identifiant « position|numéro ».
+function castsOf(R) {
+  const byPos = new Map(), id = new Map();
+  for (const r of R) { const k = key(r.lat, r.lon); if (!byPos.has(k)) byPos.set(k, []); byPos.get(k).push(r); }
+  for (const [k, g] of byPos) {
+    const times = [...new Set(g.map(r => r.time))].sort();
+    let n = 0, prev = null;
+    for (const t of times) {
+      if (prev && Date.parse(t) - Date.parse(prev) > 300e3) n++;
+      id.set(k + '@' + t, `${k}|${n}`);
+      prev = t;
+    }
+  }
+  return r => id.get(key(r.lat, r.lon) + '@' + r.time);
+}
+
+// Profil lisible : médiane par tranche de profondeur (descente, palier et remontée confondus).
+// Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles.
+function profileBins(rows, step) {
+  const good = rows.filter(r => !(+r.quality_flag >= 3));
+  const use = (good.length ? good : rows).filter(r => +r.depth_m >= 0);
+  const bins = new Map();
+  for (const r of use) {
+    const b = Math.round(+r.depth_m / step);
+    if (!bins.has(b)) bins.set(b, []); bins.get(b).push(+r.value);
+  }
+  const med = a => {
+    a.sort((x, y) => x - y);
+    const h = a.length >> 1;
+    return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
+  };
+  const ks = [...bins.keys()].sort((a, b) => a - b);
+  return { z: ks.map(k => k * step), v: ks.map(k => med(bins.get(k))), doubtful: !good.length && rows.length > 0 };
+}
+
+const varsOf = st => [...new Set(st.deployments.flatMap(d => d.variables))].filter(v => S.cat[v]);
+const tilesLine = sid => latestOf(sid).filter(m => S.cat[m.variable])
+  .map(m => `${esc(S.cat[m.variable].label)} ${n1(m.value)} ${esc(S.cat[m.variable].unit)}`)
+  .join(' ; ')
+  || L('No measurements yet', 'Pas encore de mesures');
+const liveBadge = () => `<span class="badge b-live">${L('Active', 'Active')}</span>`;
+
+// #fiche/campagne/<id>  ou  #fiche/station/<slug>
+const ficheHash = t => t.kind === 'station'
+  ? `#fiche/station/${encodeURIComponent(t.slug)}`
+  : `#fiche/campagne/${encodeURIComponent(t.id)}`;
+const ficheUrl = t => location.href.split('#')[0] + ficheHash(t);
+
+// Sorties faites à un lieu : une ligne par campagne, avec ses profils, de la plus récente à la plus ancienne
+function siteVisits(id) {
+  const by = new Map();
+  for (const p of posAtSite(id)) {
+    if (!by.has(p.campaign_id)) by.set(p.campaign_id, []);
+    by.get(p.campaign_id).push(p);
+  }
+  return [...by]
+    .map(([cid, l]) => ({ c: camp(cid), pos: l.sort((a, b) => a.t_start < b.t_start ? -1 : 1),
+      t: l.reduce((a, p) => !a || p.t_start < a ? p.t_start : a, null) }))
+    .sort((a, b) => a.t < b.t ? 1 : -1);
+}
+
+const ptsTxt = n => L(`${n} measurement point${n > 1 ? 's' : ''}`, `${n} point${n > 1 ? 's' : ''} de mesure`);
+
+Object.assign(Obs, {
+  S, pub, nOf, isLive, startOf, rows, zoneAt, LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM,
+  stOf, AT_SITE, ZONE_PX, siteById, GROUP_ZOOM, posOf, latestOf, posAtSite, camp, siteVisits, panelEl, ptsTxt,
+  ficheHash, distM, castsOf, profileBins, permSt, liveBadge, tilesLine, curMap, varsOf, lastTime, dataBase,
+  ficheUrl, selInSpan
+});
+})();

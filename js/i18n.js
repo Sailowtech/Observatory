@@ -24,7 +24,8 @@ window.Obs = window.Obs || {};
     synurales: 'Synurales (other)', dinoflagellate_other: 'Other dinoflagellates', zooplankton: 'Zooplankton'
   };
   // Zones connues (zones.json) : nom affiché en anglais
-  const ZONE_EN = { 'Léman': 'Lake Geneva', 'Atlantique Nord': 'North Atlantic', 'Lac de Bret': 'Lake Bret', 'Centre du Léman': 'Central Lake Geneva', 'Suisse': 'Switzerland' };
+  const ZONE_EN = { 'Léman': 'Lake Geneva', 'Atlantique Nord': 'North Atlantic', 'Lac de Bret': 'Lake Bret',
+    'Centre du Léman': 'Central Lake Geneva', 'Suisse': 'Switzerland' };
   const zoneName = z => lang === 'en' ? ZONE_EN[z] || z : z;
 
   // Met le libellé de chaque grandeur dans la langue choisie (le libellé français d'origine est gardé dans label_fr)
@@ -62,5 +63,6 @@ window.Obs = window.Obs || {};
     subs.forEach(f => f(lang));
   }
 
-  Object.assign(Obs, { L, loc, lang: () => lang, setLang, onLang: f => subs.push(f), applyLang: apply, catLabels, zoneName });
+  Object.assign(Obs,
+    { L, loc, lang: () => lang, setLang, onLang: f => subs.push(f), applyLang: apply, catLabels, zoneName });
 })();

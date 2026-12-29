@@ -1,0 +1,89 @@
+// Étapes du test du site : chaque fonction s'exécute dans la page. Elle rend 'absent' si le jeu de données
+// ne permet pas l'étape, ou une liste [[nom, adresse]] de pages à visiter ensuite.
+// Aides disponibles dans la page : T.wait(ms) ; T.set(champ, valeur) remplit un champ comme un visiteur ;
+// await T.filled(sélecteur, nom) attend que l'endroit soit rempli, et échoue s'il reste vide.
+// Pour tester une nouvelle page ou un nouveau bouton : ajouter une ligne ici.
+export const STEPS = [
+  ['carte, chaque campagne', async () => {
+    const f = document.querySelector('#f-camp');
+    for (const o of [...f.options].map(o => o.value)) {
+      T.set(f, o); await T.wait(400);
+      await T.filled('#panel h2', o);
+      document.querySelector('#panel [data-pstep="1"]:not(:disabled)')?.click(); await T.wait(200);
+      [...document.querySelectorAll('#panel [data-pv]')].at(-1)?.click(); await T.wait(200);
+    }
+  }],
+  ['carte, périodes et types', async () => {
+    const f = document.querySelector('#f-span');
+    for (const o of [...f.options].map(o => o.value).concat('all')) {
+      T.set(f, o); await T.wait(100);
+    }
+    document.querySelectorAll('.types input').forEach(e => e.click()); await T.wait(200);
+    document.querySelectorAll('.types input').forEach(e => e.click()); await T.wait(200);
+  }],
+  ['carte, étiquettes et zoom', async () => {
+    for (let i = 0; i < 4; i++) { document.querySelector('.sitemark')?.click(); await T.wait(400); }
+    for (let i = 0; i < 6; i++) { document.querySelector('.leaflet-control-zoom-out').click(); await T.wait(350); }
+  }],
+  ['carte, mode plancton', async () => {
+    document.querySelector('[data-mode=plankton]').click(); await T.wait(900);
+    if (!document.querySelector('.ringmark')) { document.querySelector('[data-mode=all]').click(); await T.wait(200); return 'absent'; }
+    const t = document.querySelector('#f-taxon');
+    for (const o of [...t.options].map(o => o.value).concat('')) {
+      T.set(t, o); await T.wait(60);
+    }
+    for (let i = 0; i < 5 && !document.querySelector('.ringmark.on'); i++) { document.querySelector('.ringmark').click(); await T.wait(400); }
+    await T.filled('#panel #pcomp', 'fiche de l’échantillon');
+  }],
+  ['carte, retour au mode Tout', async () => {
+    document.querySelector('[data-mode=all]').click(); await T.wait(400);
+  }],
+  ['station sur la carte', async () => {
+    const f = document.querySelector('#f-camp');
+    T.set(f, 'all'); await T.wait(300);
+    const b = document.querySelector('#panel [data-station]'); if (!b) return 'absent';
+    b.click(); await T.wait(600);
+    await T.filled('#panel .js-plotly-plot', 'graphique de la station');
+    [...document.querySelectorAll('#panel [data-sv]')].at(-1)?.click(); await T.wait(400);
+    for (const p of ['24h', '30j', '1an']) { document.querySelector(`#panel [data-period="${p}"]`)?.click(); await T.wait(400); }
+  }],
+  ['pages simples', () => ['stations', 'donnees', 'apropos'].map(h => [h, h])],
+  ['campagnes, recherche', async () => {
+    const q = document.querySelector('#q');
+    location.hash = 'campagnes'; await T.wait(200);
+    T.set(q, 'ctd'); await T.wait(100);
+    T.set(q, ''); await T.wait(100);
+  }],
+  ['contribuer, mesures', async () => {
+    location.hash = 'contribuer/mesures'; await T.wait(200);
+    T.set('#f-csv', 'time_utc,lat,lon,depth_m,variable,value,unit\n2026-07-14T08:40:00Z,46.488,6.63,1,temperature,99,°C'); await T.wait(100);
+    if (!document.querySelector('#send').disabled) throw new Error('un fichier faux est accepté');
+    T.set('#f-csv', 'time_utc,lat,lon,depth_m,variable,value,unit\n2026-07-14T08:40:00Z,46.488,6.63,1,temperature,20.1,°C\n2026-07-14T08:40:10Z,46.488,6.63,2,temperature,19.8,°C');
+    T.set('#f-name', 'Essai'); T.set('#f-org', 'Test'); T.set('#f-instr', 'CTD'); T.set('#f-calib', '2026-06-01'); await T.wait(200);
+    if (document.querySelector('#send').disabled) throw new Error('un fichier correct est refusé : ' + document.querySelector('#checks').innerText);
+    document.querySelector('#send').click(); await T.wait(200);
+    if (!/issues\/new\?template=contribution/.test(window.__opened.at(-1))) throw new Error('le formulaire GitHub ne s’ouvre pas');
+    document.querySelector('#clear').click(); await T.wait(100);
+  }],
+  ['contribuer, plancton', async () => {
+    location.hash = 'contribuer/plancton'; await T.wait(1500);
+    T.set('#p-name', 'Essai'); await T.wait(900);
+    document.querySelector('#p-clear').click(); await T.wait(1200);
+  }],
+  ['fiches', async () => {
+    location.hash = 'campagnes'; await T.wait(200);
+    const camps = [...document.querySelectorAll('a[href^="#fiche/"]')].map(a => a.getAttribute('href').slice(1));
+    location.hash = 'stations'; await T.wait(200);
+    const all = [...new Set([...camps, ...[...document.querySelectorAll('a[href^="#fiche/"]')].map(a => a.getAttribute('href').slice(1))])];
+    return all.flatMap(h => ['graphique', 'donnees', 'telecharger', 'reproduire', 'infos'].map(t => [`${h.split('/').at(-1)} ${t}`, `${h}/${t}`]));
+  }],
+  ['lieux', async () => {
+    const r = await Obs.createBackend(), sites = r.sites ? await r.sites() : [];
+    return sites.map(s => [s.id, 'lieu/' + s.id]);
+  }],
+  ['changement de langue', async () => {
+    location.hash = 'carte'; await T.wait(300);
+    document.querySelector('#lang').click(); await T.wait(700);
+    document.querySelector('#lang').click(); await T.wait(700);
+  }]
+];

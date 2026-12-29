@@ -32,7 +32,11 @@ function profileChart(el, traces, xTitle, unit) {
   const data = traces.map(t => ({
     type: 'scatter', x: t.x, y: t.y, name: t.name,
     mode: t.main && t.x.length < 40 ? 'lines+markers' : 'lines', marker: { size: 5 },
-    line: { color: t.main ? acc : mute, width: t.main ? 2.5 : 1.1 }, opacity: t.main ? 1 : traces.length > 8 ? .28 : .45,
+    line: { color: t.main ? acc : mute, width: t.main ? 2.5 : 1.1 }, opacity: t.main
+      ? 1
+      : traces.length > 8
+      ? .28
+      : .45,
     hovertemplate: `%{x:.2f} ${unit} ${Obs.L ? Obs.L('at', 'à') : 'à'} %{y:.1f} m<extra>${t.name}</extra>`
   }));
   data.sort((a, b) => (a.line.color === acc) - (b.line.color === acc));
@@ -45,7 +49,8 @@ function profileChart(el, traces, xTitle, unit) {
     const span = Math.max(Math.abs(mid) * .02, unit === '°C' ? 1 : 0);
     if (hi - lo < span) xaxis.range = [mid - span / 2, mid + span / 2];
   }
-  Plotly.react(el, data, layout({ xaxis, yaxis: { title: { text: Obs.L('Depth (m)', 'Profondeur (m)') }, autorange: 'reversed' } }), OPTS);
+  Plotly.react(el, data,
+    layout({ xaxis, yaxis: { title: { text: Obs.L('Depth (m)', 'Profondeur (m)') }, autorange: 'reversed' } }), OPTS);
 }
 
 // traces : [{ name, x: dates ISO, y: valeurs }]
@@ -66,15 +71,19 @@ function stationChart(el, d, yTitle, unit) {
   const brand = color('--brand'), warn = color('--warn'), err = color('--err');
   const data = [];
   if (d.lo) {
-    data.push({ type: 'scatter', mode: 'lines', x: d.x, y: d.lo, line: { width: 0 }, hoverinfo: 'skip', connectgaps: false });
-    data.push({ type: 'scatter', mode: 'lines', x: d.x, y: d.hi, line: { width: 0 }, fill: 'tonexty', fillcolor: 'rgba(11,79,108,.14)', hoverinfo: 'skip', connectgaps: false });
+    data.push({ type: 'scatter', mode: 'lines', x: d.x, y: d.lo, line: { width: 0 }, hoverinfo: 'skip',
+      connectgaps: false });
+    data.push({ type: 'scatter', mode: 'lines', x: d.x, y: d.hi, line: { width: 0 }, fill: 'tonexty',
+      fillcolor: 'rgba(11,79,108,.14)', hoverinfo: 'skip', connectgaps: false });
   }
   data.push({ type: 'scatter', mode: d.x.length > 300 ? 'lines' : 'lines+markers', x: d.x, y: d.y, connectgaps: false,
     line: { color: brand, width: 1.8 }, marker: { size: 4 },
     hovertemplate: `%{y:.2f} ${unit}<br>%{x|%d.%m.%Y %H:%M}<extra>${d.lo ? 'moyenne' : ''}</extra>` });
   for (const [f, name, col, sym] of [[3, 'douteux', warn, 'circle'], [4, 'mauvais', err, 'x']]) {
     const p = (d.flagged || []).filter(m => m.flag === f);
-    if (p.length) data.push({ type: 'scatter', mode: 'markers', x: p.map(m => m.x), y: p.map(m => m.y), text: p.map(m => m.reason || ''),
+    if (p.length)
+      data.push({ type: 'scatter', mode: 'markers', x: p.map(m => m.x), y: p.map(m => m.y),
+        text: p.map(m => m.reason || ''),
       marker: { color: col, size: f === 4 ? 7 : 6, symbol: sym, line: { width: f === 4 ? 1.5 : 0, color: col } },
       hovertemplate: `%{y:.2f} ${unit}<br>%{x|%d.%m.%Y %H:%M}<br>${name} : %{text}<extra></extra>` });
   }
@@ -85,7 +94,10 @@ function stationChart(el, d, yTitle, unit) {
 // traces : [{ name, x: valeurs, y: profondeurs }] triées par date
 function timeProfilesChart(el, traces, xTitle, unit) {
   const a = [168, 214, 226], b = [7, 43, 93], n = traces.length;
-  const col = i => { const f = n > 1 ? i / (n - 1) : 1; return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',')})`; };
+  const col = i => {
+    const f = n > 1 ? i / (n - 1) : 1;
+    return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',')})`;
+  };
   const data = traces.map((t, i) => ({
     type: 'scatter', mode: 'lines', x: t.x, y: t.y, name: t.name,
     line: { color: col(i), width: 2.2 },
@@ -99,7 +111,9 @@ function timeProfilesChart(el, traces, xTitle, unit) {
     if (hi - lo < span) xaxis.range = [mid - span / 2, mid + span / 2];
   }
   // au-delà de 8 profils la légende prend trop de place : la date reste au survol
-  Plotly.react(el, data, layout({ showlegend: n <= 8, legend: { orientation: 'h', x: 0, y: -0.32, yanchor: 'top', font: { size: 11 } }, margin: { l: 56, r: 12, t: 8, b: n <= 8 ? 96 : 48 },
+  Plotly.react(el, data,
+    layout({ showlegend: n <= 8, legend: { orientation: 'h', x: 0, y: -0.32, yanchor: 'top', font: { size: 11 } },
+      margin: { l: 56, r: 12, t: 8, b: n <= 8 ? 96 : 48 },
     xaxis, yaxis: { title: { text: Obs.L('Depth (m)', 'Profondeur (m)') }, autorange: 'reversed' } }), OPTS);
 }
 
@@ -111,14 +125,20 @@ function samplesChart(el, items, yTitle, unit) {
   const data = [{
     type: 'bar', x, y,
     marker: { color: items.map(i => i.main ? acc : base), opacity: items.map(i => i.doubtful ? .35 : i.main ? 1 : .8) },
-    text: items.map(i => i.value == null ? (i.main ? '<b>n.d.</b>' : 'n.d.') : ''), textposition: 'outside', cliponaxis: false,
+    text: items.map(i => i.value == null ? (i.main ? '<b>n.d.</b>' : 'n.d.') : ''), textposition: 'outside',
+      cliponaxis: false,
     textfont: { color: items.map(i => i.main ? acc : color('--mute')) },
-    customdata: items.map(i => i.value == null ? Obs.L('not detected', 'non détecté') : (+i.value.toPrecision(3)).toLocaleString(Obs.loc()) + ' ' + unit + (i.doubtful ? Obs.L(' (doubtful)', ' (douteuse)') : '')),
+    customdata: items.map(i => i.value == null
+      ? Obs.L('not detected', 'non détecté')
+      : (+i.value.toPrecision(3)).toLocaleString(Obs.loc()) + ' ' + unit
+        + (i.doubtful ? Obs.L(' (doubtful)', ' (douteuse)') : '')),
     hovertemplate: '%{customdata}<extra>%{x}</extra>'
   }];
   Plotly.react(el, data, layout({ margin: { l: 56, r: 12, t: 16, b: 96 }, bargap: .25,
     xaxis: { tickangle: -45, tickfont: { size: 10 }, type: 'category', tickvals: x,
-      ticktext: items.map(i => i.main ? `<b><span style="color:${acc}">${i.name}</span></b>` : i.name) }, yaxis: { title: { text: yTitle }, rangemode: 'tozero' } }), OPTS);
+      ticktext: items.map(i => i.main ? `<b><span style="color:${acc}">${i.name}</span></b>` : i.name) },
+        yaxis: { title: { text: yTitle }, rangemode: 'tozero' } }),
+        OPTS);
 }
 
 // Composition des échantillons (plancton) : une barre empilée par échantillon, un segment par groupe (part en %).
@@ -129,7 +149,8 @@ function compositionChart(el, samples, groups) {
   const acc = color('--acc'), x = samples.map(s => s.name);
   const data = groups.map((g, i) => ({
     type: 'bar', name: g.label, x, y: samples.map(s => s.shares[g.key] || 0),
-    marker: { color: g.color || (g.key === '_other' ? OTHER_COLOR : GROUP_COLORS[i]), line: { color: '#ffffff', width: 2 } },
+    marker: { color: g.color || (g.key === '_other' ? OTHER_COLOR : GROUP_COLORS[i]),
+      line: { color: '#ffffff', width: 2 } },
     hovertemplate: `${g.label} : %{y:.1f} %<extra>%{x}</extra>`.replace(' : ', Obs.L(': ', ' : '))
   }));
   Plotly.react(el, data, layout({ barmode: 'stack', bargap: .25, showlegend: true,
@@ -141,5 +162,7 @@ function compositionChart(el, samples, groups) {
 }
 
 const resizeCharts = root => root.querySelectorAll('.js-plotly-plot').forEach(el => Plotly.Plots.resize(el));
-  Object.assign(Obs, { profileChart, seriesChart, stationChart, timeProfilesChart, samplesChart, compositionChart, GROUP_COLORS, OTHER_COLOR, resizeCharts });
+  Object.assign(Obs,
+    { profileChart, seriesChart, stationChart, timeProfilesChart, samplesChart, compositionChart, GROUP_COLORS,
+      OTHER_COLOR, resizeCharts });
 })();

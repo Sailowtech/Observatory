@@ -1,11 +1,13 @@
 # Publie le site sur GitHub Pages à chaque push sur main.
 # Le site n'a pas d'étape de construction : les fichiers sont publiés tels quels.
+# Avant de publier, tests/site.mjs ouvre toutes les pages : si l'une a une erreur, le site en ligne ne change pas.
 # Réglage nécessaire une fois : Settings > Pages > Source = GitHub Actions.
 name: Publication du site
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -14,11 +16,23 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # un second essai : le test lit aussi les données publiées et EcoTaxa, qui peuvent être lents un instant
+      - run: node tests/site.mjs || node tests/site.mjs
+
   deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -2,8 +2,10 @@
 // Leaflet n'a besoin ni de WebGL ni de "web worker" : la carte marche aussi en
 // ouvrant index.html directement depuis le dossier, et sur les vieux ordinateurs.
 (function () {
-const point = (lon, lat, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: props });
-const line = (coords, props) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: props });
+const point = (lon, lat, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] },
+  properties: props });
+const line = (coords, props) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords },
+  properties: props });
 
 // Fonds de carte gratuits, sans clé d'API.
 // Les serveurs d'OpenStreetMap refusent les pages ouvertes depuis un fichier
@@ -16,7 +18,8 @@ const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
 // swisstopo le livre en arc-en-ciel (rouge peu profond → violet profond) ; on lit la teinte
 // de chaque pixel pour retrouver la profondeur, et on la redessine du bleu clair au bleu nuit
 // en gardant l'ombrage du relief.
-const BATHY_URL = 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissbathy3d-reliefschattierung/default/current/3857/{z}/{x}/{y}.png';
+const BATHY_URL =
+  'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissbathy3d-reliefschattierung/default/current/3857/{z}/{x}/{y}.png';
 const SHALLOW = [150, 190, 205], DEEP = [22, 40, 66];
 // Table précalculée (couleur arrondie à 6 bits par canal → nouvelle couleur) : on la calcule
 // une seule fois, puis chaque pixel ne coûte plus qu'une lecture dans la table.
@@ -72,7 +75,8 @@ function workers() {
       const w = new Worker(url);
       w.onmessage = e => {
         const cb = pending.get(e.data.id); pending.delete(e.data.id);
-        if (e.data.fail && ++fails >= 3 && !oks) pool.length = 0;   // le worker n'arrive pas à télécharger (ex. fichier local) : on arrête de l'utiliser
+        // le worker n'arrive pas à télécharger (ex. fichier local) : on arrête de l'utiliser
+        if (e.data.fail && ++fails >= 3 && !oks) pool.length = 0;
         if (e.data.bmp) oks++;
         cb && cb(e.data.bmp, e.data.fail);
       };
@@ -104,7 +108,11 @@ const Bathy = L.GridLayer.extend({
       img.onload = () => {
         const ctx = tile.getContext('2d');
         ctx.drawImage(img, 0, 0, size.x, size.y);
-        try { const im = ctx.getImageData(0, 0, size.x, size.y); recolor(im.data); ctx.putImageData(im, 0, 0); } catch { /* laissé tel quel */ }
+        try {
+          const im = ctx.getImageData(0, 0, size.x, size.y);
+          recolor(im.data);
+          ctx.putImageData(im, 0, 0);
+        } catch { /* laissé tel quel */ }
         done(null, tile);
       };
       img.onerror = () => done(null, tile);            // hors des lacs : tuile vide
@@ -136,20 +144,32 @@ const TILE = { updateWhenZooming: false, keepBuffer: 2 };
 // Textes des fonds de carte : dans la langue choisie au chargement de la page (Leaflet occupe déjà le nom L)
 const T = Obs.L || ((en, fr) => fr);
 const lakeBase = () => L.layerGroup([
-  L.tileLayer(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { ...TILE, maxZoom: 16, zIndex: 1, attribution: T('Basemap © Esri', 'Fond © Esri') }),
-  new Bathy({ ...TILE, maxZoom: 16, maxNativeZoom: 13,   // au-delà du zoom 13, tuiles agrandies : relief lisse, rien à retélécharger
+  L.tileLayer(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    { ...TILE, maxZoom: 16, zIndex: 1, attribution: T('Basemap © Esri', 'Fond © Esri') }),
+  new Bathy({ ...TILE, maxZoom: 16,
+    maxNativeZoom: 13,   // au-delà du zoom 13, tuiles agrandies : relief lisse, rien à retélécharger
     zIndex: 2, bounds: [[45.8, 5.9], [47.9, 10.6]],
-    attribution: T('Lake relief: swissBATHY3D ©', 'Relief du lac : swissBATHY3D ©') + ' <a href="https://www.swisstopo.admin.ch">swisstopo</a>' }),
+    attribution: T('Lake relief: swissBATHY3D ©', 'Relief du lac : swissBATHY3D ©')
+      + ' <a href="https://www.swisstopo.admin.ch">swisstopo</a>' }),
   L.tileLayer(ESRI + 'World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { ...TILE, maxZoom: 16, zIndex: 3 })
 ]);
 const SWISSTOPO = { maxZoom: 18, attribution: '© <a href="https://www.swisstopo.admin.ch">swisstopo</a>' };
 const BASES = {
   [T('Grey basemap and lake relief', 'Fond gris et relief du lac')]: lakeBase,
-  ...(FROM_FILE ? {} : { [T('Street map (OpenStreetMap)', 'Plan (OpenStreetMap)')]: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    { maxZoom: 19, attribution: `© <a href="https://www.openstreetmap.org/copyright">${T('OpenStreetMap contributors', 'contributeurs OpenStreetMap')}</a>` }] }),
-  [T('National map (swisstopo)', 'Carte nationale (swisstopo)')]: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg', SWISSTOPO],
-  [T('Grey national map (swisstopo)', 'Carte nationale grise (swisstopo)')]: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg', SWISSTOPO],
-  [T('Grey basemap (Esri)', 'Fond gris (Esri)')]: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  ...(FROM_FILE
+    ? {}
+    : { [T('Street map (OpenStreetMap)', 'Plan (OpenStreetMap)')]: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { maxZoom: 19,
+      attribution: `© <a href="https://www.openstreetmap.org/copyright">${T('OpenStreetMap contributors',
+        'contributeurs OpenStreetMap')}</a>` }] }),
+  [T('National map (swisstopo)',
+    'Carte nationale (swisstopo)')]: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',
+    SWISSTOPO],
+  [T('Grey national map (swisstopo)',
+    'Carte nationale grise (swisstopo)')]: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg',
+    SWISSTOPO],
+  [T('Grey basemap (Esri)',
+    'Fond gris (Esri)')]: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     { maxZoom: 16, attribution: T('Basemap © Esri', 'Fond © Esri') }]
 };
 
@@ -167,19 +187,23 @@ function ringSvg(r) {
   let s = '';
   if (r.size) {
     const q = r.size.share > 0 ? Math.max(3, R * Math.sqrt(r.size.share / 100)) : 0;
-    s = `<circle cx="${c}" cy="${c}" r="${R}" fill="#fff" fill-opacity=".72" stroke="#fff"/>` + (q ? `<circle cx="${c}" cy="${c}" r="${q}" fill="${r.size.color}"/>` : `<circle cx="${c}" cy="${c}" r="4" fill="none" stroke="#5b6673" stroke-width="1.5"/>`);
+    s = `<circle cx="${c}" cy="${c}" r="${R}" fill="#fff" fill-opacity=".72" stroke="#fff"/>`
+      + (q ? `<circle cx="${c}" cy="${c}" r="${q}" fill="${r.size.color}"/>` : `<circle cx="${c}" cy="${c}" r="4" fill="none" stroke="#5b6673" stroke-width="1.5"/>`);
   } else {
     const total = r.parts.reduce((a, p) => a + p.share, 0) || 1, gap = r.parts.length > 1 ? 1.5 : 0;
     let at = 0;
     s = `<circle cx="${c}" cy="${c}" r="${R + 1}" fill="#fff"/>`;
     for (const p of r.parts) {
       const len = C * p.share / total;
-      s += `<circle cx="${c}" cy="${c}" r="${mid}" fill="none" stroke="${p.color}" stroke-width="${w}" stroke-dasharray="${Math.max(.6, len - gap)} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 ${c} ${c})"/>`;
+      s += `<circle cx="${c}" cy="${c}" r="${mid}" fill="none" stroke="${p.color}" stroke-width="${w}" stroke-dasharray="${Math.max(.6,
+        len - gap)} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 ${c} ${c})"/>`;
       at += len;
     }
     if (r.count > 1) s += `<text x="${c}" y="${c}" dy=".36em" text-anchor="middle">${r.count}</text>`;
   }
-  s += `<circle class="edge" cx="${c}" cy="${c}" r="${R + 2.5}" fill="none" stroke-width="1.6"${r.partial ? ' stroke-dasharray="4 3"' : ''}/>`;
+  s += `<circle class="edge" cx="${c}" cy="${c}" r="${R + 2.5}" fill="none" stroke-width="1.6"${r.partial
+    ? ' stroke-dasharray="4 3"'
+    : ''}/>`;
   return `<svg width="${2 * c}" height="${2 * c}" viewBox="0 0 ${2 * c} ${2 * c}" aria-hidden="true">${s}</svg>`;
 }
 
@@ -205,7 +229,8 @@ function createMap(el, cfg, onSelect, onZoom) {
     map.setZoomAround(map.mouseEventToContainerPoint(e), z);
     setTimeout(() => { busy = false; acc = 0; }, WAIT);
   }, { passive: false });
-  const layers = Object.fromEntries(Object.entries(BASES).map(([k, v]) => [k, typeof v === 'function' ? v() : L.tileLayer(v[0], { ...TILE, ...v[1] })]));
+  const layers = Object.fromEntries(Object.entries(BASES)
+    .map(([k, v]) => [k, typeof v === 'function' ? v() : L.tileLayer(v[0], { ...TILE, ...v[1] })]));
   layers[Object.keys(layers)[0]].addTo(map);
   L.control.layers(layers, null, { position: 'topright' }).addTo(map);
   L.control.scale({ imperial: false }).addTo(map);
@@ -215,7 +240,8 @@ function createMap(el, cfg, onSelect, onZoom) {
   const gLines = L.layerGroup().addTo(map), gValues = L.layerGroup().addTo(map);
   const gSites = L.layerGroup().addTo(map);
   let sites = [], selSite = null;
-  const gPoints = L.layerGroup().addTo(map), gStations = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map), gRings = L.layerGroup().addTo(map);
+  const gPoints = L.layerGroup().addTo(map), gStations = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map),
+    gRings = L.layerGroup().addTo(map);
   let rings = [];
   if (onZoom) map.on('zoomend', () => onZoom(map.getZoom()));
   const ll = ([lon, lat]) => [lat, lon];
@@ -228,16 +254,29 @@ function createMap(el, cfg, onSelect, onZoom) {
         const p = f.properties;
         if (p.kind === 'route') {                       // route du bateau : trait fin, sans clic
           // pointillés : parcours reconstruit (pas de trace GPS)
-          L.polyline(f.geometry.coordinates.map(ll), { renderer, color: p.sel ? '#d96b00' : '#0b4f6c', weight: p.sel ? 2.6 : 1.6, opacity: p.sel ? .9 : .55, dashArray: p.approx ? '2 6' : null, lineCap: 'round', interactive: false }).addTo(gLines);
+          L.polyline(f.geometry.coordinates.map(ll),
+            { renderer, color: p.sel ? '#d96b00' : '#0b4f6c', weight: p.sel ? 2.6 : 1.6, opacity: p.sel ? .9 : .55,
+              dashArray: p.approx ? '2 6' : null, lineCap: 'round', interactive: false })
+            .addTo(gLines);
           continue;
         }
-        L.polyline(f.geometry.coordinates.map(ll), { renderer, color: '#2fb4b6', weight: p.sel ? 7 : 5, opacity: .9, lineCap: 'round' })
+        L.polyline(f.geometry.coordinates.map(ll),
+          { renderer, color: '#2fb4b6', weight: p.sel ? 7 : 5, opacity: .9, lineCap: 'round' })
           .on('click', e => onSelect({ cid: p.cid, kind: 'track', lat: e.latlng.lat, lon: e.latlng.lng }))
           .addTo(gLines);
       }
       for (const f of points) {
         const p = f.properties, fixed = p.kind === 'fixed';
-        L.circleMarker(ll(f.geometry.coordinates), { renderer, radius: fixed ? 8 : 7, color: '#ffffff', weight: 2, fillColor: fixed ? '#072b5d' : p.kind === 'sample' ? '#8a4fd8' : p.kind === 'plankton' ? '#237a32' : '#ff8a1f', fillOpacity: 1 })
+        L.circleMarker(ll(f.geometry.coordinates),
+          { renderer, radius: fixed ? 8 : 7, color: '#ffffff', weight: 2,
+            fillColor: fixed
+              ? '#072b5d'
+              : p.kind === 'sample'
+              ? '#8a4fd8'
+              : p.kind === 'plankton'
+              ? '#237a32'
+              : '#ff8a1f',
+            fillOpacity: 1 })
           .on('click', () => onSelect({ cid: p.cid, kind: p.kind, lat: p.lat, lon: p.lon }))
           .addTo(gPoints);
       }
@@ -250,7 +289,9 @@ function createMap(el, cfg, onSelect, onZoom) {
       gStations.clearLayers();
       for (const s of list) {
         const html = `<span class="stm${s.live ? ' live' : ''}"><i></i>${s.label ? `<b>${s.label}</b>` : ''}</span>`;
-        L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'stmark', html, iconSize: [22, 22], iconAnchor: [11, 11] }), title: s.name, keyboard: true, riseOnHover: true })
+        L.marker([s.lat, s.lon],
+          { icon: L.divIcon({ className: 'stmark', html, iconSize: [22, 22], iconAnchor: [11, 11] }), title: s.name,
+            keyboard: true, riseOnHover: true })
           .on('click', () => onSelect({ sid: s.sid, kind: 'station', lat: s.lat, lon: s.lon }))
           .addTo(gStations);
       }
@@ -264,15 +305,37 @@ function createMap(el, cfg, onSelect, onZoom) {
       for (const s of list) {
         const on = s.id === selSite || s.hot;     // hot : la sélection est rangée dans cette étiquette
         if (s.grouped) {
-          const html = `<span class="sitem${on ? ' on' : ''}${s.zone || s.sector || s.zones ? ' zone' : ''}${s.centred ? ' ctr' : ''}"><b>${s.count}</b><span>${s.name}</span></span>`;
-          L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'sitemark', html, iconSize: null, iconAnchor: s.centred ? [0, 0] : [14, 14] }), title: s.name, keyboard: true, riseOnHover: true })
-            .on('click', () => onSelect(s.zones ? { kind: 'group', zones: s.zones } : s.sector ? { kind: 'sector', id: s.sector } : s.zone ? { kind: 'zone', id: s.zone } : { kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
+          const html = `<span class="sitem${on
+            ? ' on'
+            : ''}${s.zone || s.sector || s.zones
+              ? ' zone'
+              : ''}${s.centred ? ' ctr' : ''}"><b>${s.count}</b><span>${s.name}</span></span>`;
+          L.marker([s.lat, s.lon],
+            { icon: L.divIcon({ className: 'sitemark', html, iconSize: null,
+              iconAnchor: s.centred ? [0, 0] : [14, 14] }),
+              title: s.name, keyboard: true, riseOnHover: true })
+            .on('click', () => onSelect(s.zones
+              ? { kind: 'group', zones: s.zones }
+              : s.sector
+              ? { kind: 'sector', id: s.sector }
+              : s.zone
+              ? { kind: 'zone', id: s.zone }
+              : { kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
             .addTo(gSites);
         } else {
           // trait clair bordé de sombre : visible sur l'eau foncée comme sur les fonds clairs
-          L.circle([s.lat, s.lon], { renderer, radius: s.radius_m, color: '#072b5d', opacity: .45, weight: 3.5, fill: true, fillColor: '#fff', fillOpacity: .07, interactive: false }).addTo(gSites);
-          L.circle([s.lat, s.lon], { renderer, radius: s.radius_m, color: on ? '#ffa83e' : '#fff', opacity: on ? 1 : .9, weight: on ? 2.6 : 1.4, dashArray: '5 4', fill: false, interactive: false }).addTo(gSites);
-          L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'sitelabel' + (on ? ' on' : ''), html: `<span>${s.name}</span>`, iconSize: null, iconAnchor: [0, s.labelDy + 20] }), interactive: true, keyboard: false })
+          L.circle([s.lat, s.lon],
+            { renderer, radius: s.radius_m, color: '#072b5d', opacity: .45, weight: 3.5, fill: true, fillColor: '#fff',
+              fillOpacity: .07, interactive: false })
+            .addTo(gSites);
+          L.circle([s.lat, s.lon],
+            { renderer, radius: s.radius_m, color: on ? '#ffa83e' : '#fff', opacity: on ? 1 : .9,
+              weight: on ? 2.6 : 1.4, dashArray: '5 4', fill: false, interactive: false })
+            .addTo(gSites);
+          L.marker([s.lat, s.lon],
+            { icon: L.divIcon({ className: 'sitelabel' + (on ? ' on' : ''), html: `<span>${s.name}</span>`,
+              iconSize: null, iconAnchor: [0, s.labelDy + 20] }),
+              interactive: true, keyboard: false })
             .on('click', () => onSelect({ kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
             .addTo(gSites);
         }
@@ -284,7 +347,9 @@ function createMap(el, cfg, onSelect, onZoom) {
       rings = list.map(r => {
         const n = (r.group ? 27 : 18) * 2 + 10;
         const html = `<span class="ring">${ringSvg(r)}${r.label ? `<span>${r.label}</span>` : ''}</span>`;
-        const m = L.marker([r.lat, r.lon], { icon: L.divIcon({ className: 'ringmark', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2] }), title: r.title, alt: r.title, keyboard: true, riseOnHover: true })
+        const m = L.marker([r.lat, r.lon],
+          { icon: L.divIcon({ className: 'ringmark', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2] }),
+            title: r.title, alt: r.title, keyboard: true, riseOnHover: true })
           .on('click', () => r.open()).addTo(gRings);
         m.getElement()?.setAttribute('aria-label', r.title);
         return { m, has: r.has };
@@ -293,7 +358,10 @@ function createMap(el, cfg, onSelect, onZoom) {
     zoom: () => map.getZoom(),
     px(lat, lon) { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; },
     // pixels entre le centre d'un lieu et le bord de son cercle, au zoom actuel (pour placer l'étiquette)
-    pxOf(lat, lon, m) { const a = map.latLngToContainerPoint([lat, lon]), b = map.latLngToContainerPoint([lat + m / 111320, lon]); return Math.abs(a.y - b.y); },
+    pxOf(lat, lon, m) {
+      const a = map.latLngToContainerPoint([lat, lon]), b = map.latLngToContainerPoint([lat + m / 111320, lon]);
+      return Math.abs(a.y - b.y);
+    },
     flyTo(lat, lon, z) { map.setView([lat, lon], z, { animate: false }); },
     select(s) {
       gSel.clearLayers();
@@ -305,14 +373,19 @@ function createMap(el, cfg, onSelect, onZoom) {
       }
       if (site || sites.some(x => x.hot && x.grouped)) return;   // sélection cachée dans une étiquette orange
       // même renderer que les points : un second canvas recouvrirait la carte et bloquerait les clics
-      if (s && s.kind !== 'track' && s.lat != null) L.circleMarker([s.lat, s.lon], { renderer, radius: s.kind === 'station' ? 17 : 13, color: '#ffa83e', weight: 3, fill: false, interactive: false }).addTo(gSel);
+      if (s && s.kind !== 'track' && s.lat != null)
+        L.circleMarker([s.lat, s.lon],
+          { renderer, radius: s.kind === 'station' ? 17 : 13, color: '#ffa83e', weight: 3, fill: false,
+            interactive: false })
+          .addTo(gSel);
     },
     // Points du trajet colorés selon la valeur (propriété t entre 0 et 1)
     values(features) {
       gValues.clearLayers();
       for (const f of features) {
         const p = f.properties;
-        L.circleMarker(ll(f.geometry.coordinates), { renderer, radius: 5, color: '#ffffff', weight: .6, fillColor: ramp(p.t), fillOpacity: 1 })
+        L.circleMarker(ll(f.geometry.coordinates),
+          { renderer, radius: 5, color: '#ffffff', weight: .6, fillColor: ramp(p.t), fillOpacity: 1 })
           .on('click', e => onSelect({ cid: p.cid, kind: 'track', lat: e.latlng.lat, lon: e.latlng.lng }))
           .addTo(gValues);
       }

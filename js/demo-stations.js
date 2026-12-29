@@ -2,7 +2,13 @@
 // en mémoire. Une nouvelle mesure arrive toutes les 20 secondes.
 (function () {
 let seed = 11;
-const R = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const R = () => {
+  seed |= 0;
+  seed = seed + 0x6D2B79F5 | 0;
+  let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+};
 const nz = a => (R() - .5) * 2 * a;
 const iso = t => new Date(t).toISOString();
 
@@ -10,15 +16,18 @@ function demoStations(CATALOGUE) {
   const cat = Object.fromEntries(CATALOGUE.map(v => [v.name, v]));
   const NOW = Date.now(), STEP = 600e3, DAY = 864e5;
   const stations = [], deployments = [];
-  const data = new Map();           // id de station -> { variable -> [{t, value, quality_flag, qc_reason, deployment_id}] }
+  // id de station -> { variable -> [{t, value, quality_flag, qc_reason, deployment_id}] }
+  const data = new Map();
 
   // Même contrôle qualité que tools/build.mjs du dépôt de données
   function qc(st, v, t, val) {
     const c = cat[v], arr = data.get(st.id)?.[v] || [];
-    if ((c.min_value != null && val < c.min_value) || (c.max_value != null && val > c.max_value)) return [4, 'hors de la plage plausible'];
+    if ((c.min_value != null && val < c.min_value) || (c.max_value != null && val > c.max_value))
+      return [4, 'hors de la plage plausible'];
     let prev = null;
     for (let i = arr.length - 1; i >= 0; i--) if (arr[i].t < t && arr[i].quality_flag === 1) { prev = arr[i]; break; }
-    if (prev && c.max_step != null && t - prev.t <= 3 * st.interval_s * 1000 && Math.abs(val - prev.value) > c.max_step) return [3, 'saut brutal'];
+    if (prev && c.max_step != null && t - prev.t <= 3 * st.interval_s * 1000 && Math.abs(val - prev.value) > c.max_step)
+      return [3, 'saut brutal'];
     if (!(v === 'wind_speed' && val === 0)) {
       const last = arr.filter(m => m.t < t).slice(-6);
       if (last.length === 6 && last.every(m => m.value === val)) return [3, 'valeur bloquée'];
@@ -34,19 +43,26 @@ function demoStations(CATALOGUE) {
     if (arr.length > 1 && arr.at(-2).t > t) arr.sort((a, b) => a.t - b.t);
     return 1;
   }
-  const depAt = (sid, v, t) => deployments.filter(d => d.station_id === sid && Date.parse(d.started_at) <= t && (!d.ended_at || Date.parse(d.ended_at) > t) && d.variables.includes(v))
+  const depAt = (sid, v, t) => deployments.filter(d => d.station_id === sid && Date.parse(d.started_at) <= t
+    && (!d.ended_at || Date.parse(d.ended_at) > t) && d.variables.includes(v))
     .sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
 
   // --- Station météo EPFL : 60 jours de mesures toutes les 10 minutes
-  const epfl = { id: 'st-epfl', slug: 'epfl-meteo', name: 'Station météo EPFL', kind: 'fixed', lat: 46.518, lon: 6.566, elevation_m: 375,
-    organization: 'Sailowtech', description: 'Sur la rive, capteurs à 2 m du sol.', license: 'CC BY 4.0', interval_s: 600, public: true, created_at: iso(NOW - 63 * DAY) };
+  const epfl = { id: 'st-epfl', slug: 'epfl-meteo', name: 'Station météo EPFL', kind: 'fixed', lat: 46.518, lon: 6.566,
+    elevation_m: 375,
+    organization: 'Sailowtech', description: 'Sur la rive, capteurs à 2 m du sol.', license: 'CC BY 4.0',
+      interval_s: 600, public: true, created_at: iso(NOW - 63 * DAY) };
   stations.push(epfl);
   const t0 = Math.ceil((NOW - 60 * DAY) / STEP) * STEP;
   deployments.push(
-    { id: 'dp-met1', station_id: epfl.id, instrument: 'Station météo Sailowtech v1', serial_number: 'MET-01', calibration_date: '2026-09-20',
-      variables: ['air_temperature', 'humidity', 'air_pressure', 'wind_speed'], height_m: 2, notes: 'Installation initiale.', started_at: iso(t0 - 2 * DAY), ended_at: null },
-    { id: 'dp-co2', station_id: epfl.id, instrument: 'Open CO2 #2', serial_number: 'OCO2-02', calibration_date: '2026-11-15',
-      variables: ['co2'], height_m: 2, notes: 'Ajouté après étalonnage en laboratoire.', started_at: iso(t0 + 26 * DAY), ended_at: null });
+    { id: 'dp-met1', station_id: epfl.id, instrument: 'Station météo Sailowtech v1', serial_number: 'MET-01',
+      calibration_date: '2026-09-20',
+      variables: ['air_temperature', 'humidity', 'air_pressure', 'wind_speed'], height_m: 2,
+        notes: 'Installation initiale.', started_at: iso(t0 - 2 * DAY), ended_at: null },
+    { id: 'dp-co2', station_id: epfl.id, instrument: 'Open CO2 #2', serial_number: 'OCO2-02',
+      calibration_date: '2026-11-15',
+      variables: ['co2'], height_m: 2, notes: 'Ajouté après étalonnage en laboratoire.', started_at: iso(t0 + 26 * DAY),
+        ended_at: null });
   const gap = [NOW - 10 * DAY - 6 * 36e5, NOW - 10 * DAY];       // panne de courant : pas de données
   const flat = [NOW - 5 * DAY, NOW - 5 * DAY + 2 * 36e5];        // hygromètre bloqué à 100 %
   const spike = Math.ceil((NOW - 3 * DAY) / STEP) * STEP;          // pic isolé de température
@@ -75,11 +91,16 @@ function demoStations(CATALOGUE) {
   }
   // Une période déjà écartée par un validateur
   const frozen = [NOW - 20 * DAY, NOW - 19.5 * DAY];
-  for (const m of data.get(epfl.id).wind_speed) if (m.t >= frozen[0] && m.t < frozen[1]) Object.assign(m, { value: 0, quality_flag: 4, qc_reason: 'anémomètre gelé' });
+  for (const m of data.get(epfl.id).wind_speed)
+    if (m.t >= frozen[0] && m.t < frozen[1])
+      Object.assign(m, { value: 0, quality_flag: 4, qc_reason: 'anémomètre gelé' });
 
   // --- Bateau autonome : déclaré, pas encore de mesures
-  stations.push({ id: 'st-bateau', slug: 'bateau-autonome', name: 'Bateau autonome', kind: 'mobile', lat: null, lon: null, elevation_m: null,
-    organization: 'Sailowtech', description: 'Mesures de surface pendant ses sorties ; chaque mesure porte sa position.', license: 'CC BY 4.0', interval_s: 10, public: true, created_at: iso(NOW - 2 * DAY) });
+  stations.push({ id: 'st-bateau', slug: 'bateau-autonome', name: 'Bateau autonome', kind: 'mobile', lat: null,
+    lon: null, elevation_m: null,
+    organization: 'Sailowtech',
+      description: 'Mesures de surface pendant ses sorties ; chaque mesure porte sa position.', license: 'CC BY 4.0',
+      interval_s: 10, public: true, created_at: iso(NOW - 2 * DAY) });
 
   // --- Mesures "en direct" (démo) : marche aléatoire à partir de la dernière valeur
   setInterval(() => {
@@ -99,7 +120,8 @@ function demoStations(CATALOGUE) {
       const out = [];
       for (const [sid, d] of data) for (const v of Object.keys(d)) {
         const m = d[v].filter(x => x.quality_flag < 4).at(-1);
-        if (m) out.push({ station_id: sid, variable: v, time: iso(m.t), value: m.value, quality_flag: m.quality_flag, lat: m.lat, lon: m.lon });
+        if (m) out.push({ station_id: sid, variable: v, time: iso(m.t), value: m.value, quality_flag: m.quality_flag,
+          lat: m.lat, lon: m.lon });
       }
       return out;
     },

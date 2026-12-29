@@ -50,7 +50,7 @@ How the data repository works is described in its own README.
 | Folder | Content |
 |---|---|
 | `index.html`, `css/` | the pages |
-| `js/app.js` | Map, Stations, Campaigns, Contribute and Data pages, dataset pages and site pages |
+| `js/app/` | the pages, one file per subject (list below) |
 | `js/i18n.js` | language switch (English by default, French); `L('English', 'Français')` in the scripts |
 | `js/csv.js` | file reading (standard format and CTD export), checks, averages; also used by the data repository's Actions |
 | `js/map.js`, `js/charts.js` | map (Leaflet; by default an Esri grey basemap with the recoloured swissBATHY3D lake relief) and charts (Plotly) |
@@ -58,11 +58,67 @@ How the data repository works is described in its own README.
 | `js/demo.js`, `js/demo-stations.js` | demo mode: sample data, when `DATA_URL` is empty |
 | `js/config.js` | data address, repositories, initial map view |
 | `tools/station_upload.py` | script to run on a station's device |
-| `.github/workflows/deploy.yml` | publishes the site on GitHub Pages at each push to `main` |
+| `tests/` | automatic test: opens every page in a real browser and reports errors |
+| `.github/workflows/deploy.yml` | runs the test, then publishes the site on GitHub Pages, at each push to `main` |
 
-No build step: edit the files and push.
+No build step: edit the files and push. The comments in the code are in French.
 
-### Translating
+## Taking over the project
+
+You need to know some HTML, CSS and JavaScript; there is no framework to learn. Start with
+`js/app/state.js`: it lists everything the pages share (the `S` object), with a comment on each line.
+
+### Where things are
+
+| File in `js/app/` | Subject |
+|---|---|
+| `common.js` | number, date and text formatting, small pieces of page |
+| `state.js` | shared state, access to campaigns, stations, sites and lake areas |
+| `plankton.js` | plankton: taxon colours, composition charts, the map's Plankton mode, sample panel |
+| `map-view.js` | Map page: filters, points, labels, selection |
+| `panel.js` | panel next to the map: latest campaigns, profiles, tracks |
+| `stations.js` | continuous stations: panel, page, setting a period aside |
+| `sites.js` | monitored sites: panel and page |
+| `datasets.js` | dataset pages and their tabs, Campaigns page, download, citation |
+| `contribute.js` | Contribute page: the measurements and plankton forms |
+| `main.js` | start-up, navigation, language, buttons, refresh |
+
+Each file begins with the names it takes from the others (`const { … } = Obs;`) and ends with those it
+provides (`Object.assign(Obs, { … });`). `index.html` loads them in the order of this table,
+from `common.js` to `main.js`: a file can only take names from files loaded before it. To call a function
+from a file loaded later, write `Obs.name()` inside a function.
+
+### Common tasks
+
+| To do | Where |
+|---|---|
+| Add or correct a campaign, a station, a site | data repository only; the site follows |
+| Add a lake | `zones.json` in the data repository, then its English name in `ZONE_EN` (`js/i18n.js`) |
+| Add a taxon | `TAXA`, `GROUP` and `LABEL` in `tools/import/plankton.py` and `variables.json` in the data repository, then its English name in `VAR_EN` (`js/i18n.js`) |
+| Give a taxon its own colour | `MAIN_TAXA` in `js/app/plankton.js`, in the order of `GROUP_COLORS` (`js/charts.js`) |
+| Add a measured quantity | `variables.json` in the data repository, then `VAR_EN` |
+| Change a fixed text (About, Data…) | `index.html`, in both languages |
+| Add a page | a `<section id="v-name">` and a menu link in `index.html`, its name in `VIEWS` (`js/app/main.js`), and a step in `tests/` |
+
+After changing a script or the stylesheet, raise the number in every `?v=63` of `index.html`
+(63 → 64): otherwise visitors may keep the old file for a while.
+
+`js/csv.js` must keep its name and place: the data repository's Actions read it.
+
+### Testing
+
+```
+node tests/site.mjs
+```
+
+It needs Node 22 or later and Chrome or Edge, nothing to install. It opens every page, in English and in
+French, with the published data and with the sample data, and stops on a script error, an empty page or an
+`undefined` in a text. It takes about a minute.
+
+GitHub runs the same test at each push to `main` and on each pull request. If it fails, the site online stays
+as it was: the *Actions* tab says which page and which step.
+
+## Translating
 
 - In `index.html`: one element per language, the other is hidden by the CSS
   (`<p data-l="en">…</p><p data-l="fr">…</p>`), or, for a short text, an option or an attribute,

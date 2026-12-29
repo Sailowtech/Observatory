@@ -1,6 +1,6 @@
 // Accès aux données : les fichiers publiés par le dépôt de données (GitHub Pages),
 // ou le mode démo si DATA_URL est vide dans config.js.
-// Les deux exposent la même interface, utilisée par app.js. Le site ne fait que lire :
+// Les deux exposent la même interface, utilisée par js/app/. Le site ne fait que lire :
 // les ajouts passent par GitHub (formulaire, pull request, validation).
 (function () {
   const { CONFIG, demoBackend, parseDelimited, bucketize } = Obs;
@@ -15,13 +15,16 @@ async function createBackend() {
 // Liens GitHub du dépôt de données (aussi utilisés en mode démo)
 const repoUrl = () => `https://github.com/${CONFIG.DATA_REPO}`;
 function issueUrl(template, fields) {
-  const q = new URLSearchParams({ template, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null && v !== '')) });
+  const q = new URLSearchParams({ template,
+    ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null && v !== '')) });
   return `${repoUrl()}/issues/new?${q}`;
 }
 async function pendingFromGitHub() {
-  const r = await fetch(`https://api.github.com/repos/${CONFIG.DATA_REPO}/pulls?state=open&per_page=50`, { headers: { Accept: 'application/vnd.github+json' } });
+  const r = await fetch(`https://api.github.com/repos/${CONFIG.DATA_REPO}/pulls?state=open&per_page=50`,
+    { headers: { Accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error(`GitHub répond ${r.status}`);
-  return (await r.json()).map(p => ({ title: p.title.replace(/^(Contribution|Plancton) : /, ''), url: p.html_url, created_at: p.created_at,
+  return (await r.json()).map(p => ({ title: p.title.replace(/^(Contribution|Plancton) : /, ''), url: p.html_url,
+    created_at: p.created_at,
     by: (p.body || '').match(/@([\w-]+)/)?.[1] || p.user?.login }));
 }
 
@@ -34,12 +37,16 @@ function githubBackend() {
     if (!r.ok) throw new Error(`${path} : erreur ${r.status}`);
     return type === 'text' ? r.text() : r.json();
   }
-  const table = text => { const p = parseDelimited(text); return p.rows.map(r => Object.fromEntries(p.header.map((h, i) => [h, (r[i] ?? '').trim()]))); };
+  const table = text => {
+    const p = parseDelimited(text);
+    return p.rows.map(r => Object.fromEntries(p.header.map((h, i) => [h, (r[i] ?? '').trim()])));
+  };
   const num = s => s === '' || s == null ? null : +s;
   function month(slug, m) {
     const k = slug + '/' + m;
     if (!months.has(k)) months.set(k, get(`stations/${slug}/${m}.csv`, 'text').then(t => table(t).map(r => ({
-      t: Date.parse(r.time_utc), variable: r.variable, value: +r.value, quality_flag: +r.quality_flag, qc_reason: r.qc_reason || null, lat: num(r.lat), lon: num(r.lon)
+      t: Date.parse(r.time_utc), variable: r.variable, value: +r.value, quality_flag: +r.quality_flag,
+        qc_reason: r.qc_reason || null, lat: num(r.lat), lon: num(r.lon)
     }))).catch(e => { months.delete(k); throw e; }));
     return months.get(k);
   }
@@ -66,7 +73,8 @@ function githubBackend() {
     async stations() { return idx.campaigns.flatMap(c => c.positions.map(p => ({ ...p, campaign_id: c.id }))); },
     async measurements(cid) {
       return table(await get(`campaigns/${encodeURIComponent(cid)}/data.csv`, 'text')).map(r => ({
-        time: r.time_utc, lat: +r.lat, lon: +r.lon, depth_m: num(r.depth_m), variable: r.variable, value: +r.value, unit: r.unit, quality_flag: +r.quality_flag, instrument_id: r.instrument_id || null
+        time: r.time_utc, lat: +r.lat, lon: +r.lon, depth_m: num(r.depth_m), variable: r.variable, value: +r.value,
+          unit: r.unit, quality_flag: +r.quality_flag, instrument_id: r.instrument_id || null
       }));
     },
     async permStations() { return idx.stations.map(({ latest, ...s }) => s); },

@@ -93,7 +93,10 @@ function readTable(text, defaults = {}) {
     for (const r of p.rows) {
       const q = String(r[ix.quantity] ?? '').trim().toLowerCase();
       const variable = CTD_QUANTITIES[q];
-      if (!variable) { out.skipped[r[ix.quantity] || '(vide)'] = (out.skipped[r[ix.quantity] || '(vide)'] || 0) + 1; continue; }
+      if (!variable) {
+        out.skipped[r[ix.quantity] || '(vide)'] = (out.skipped[r[ix.quantity] || '(vide)'] || 0) + 1;
+        continue;
+      }
       const lat = num(r[ix.latitude], p.sep), lon = num(r[ix.longitude], p.sep);
       out.rows.push({
         time: parseTime(r[ix.utc_time]),
@@ -147,7 +150,8 @@ function kmToPolygon(lon, lat, poly) {
   const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.57;
   let best = Infinity;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const ax = (poly[j][0] - lon) * kx, ay = (poly[j][1] - lat) * ky, bx = (poly[i][0] - lon) * kx, by = (poly[i][1] - lat) * ky;
+    const ax = (poly[j][0] - lon) * kx, ay = (poly[j][1] - lat) * ky, bx = (poly[i][0] - lon) * kx,
+      by = (poly[i][1] - lat) * ky;
     const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
     const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
     best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
@@ -155,82 +159,151 @@ function kmToPolygon(lon, lat, poly) {
   return best;
 }
 function zoneOf(lon, lat, zones) {
-  return zones.find(z => inPolygon(lon, lat, z.polygon) || kmToPolygon(lon, lat, z.polygon) <= (z.margin_km ?? 0))?.name ?? null;
+  return zones.find(z => inPolygon(lon, lat, z.polygon) || kmToPolygon(lon, lat, z.polygon) <= (z.margin_km ?? 0))?.name
+    ?? null;
 }
 
 // --- Vérifications ----------------------------------------------------------
 // Renvoie [{level: ok|info|warn|err, text}] et marque les valeurs douteuses (drapeau 3)
 function runChecks(table, meta, catalogue, zones) {
   const C = [], add = (level, text) => C.push({ level, text });
-  // Langue du site (js/i18n.js) ; hors du site (robot du dépôt de données, Node) : français, comme les formulaires GitHub
+  // Langue du site (js/i18n.js) ; hors du site (robot du dépôt de données, Node) : français, comme les formulaires
+  // GitHub
   const L = Obs.L || ((en, fr) => fr), loc = Obs.loc ? Obs.loc() : 'fr-CH';
   const fmtN = n => n.toLocaleString(loc);
-  const fmtT = t => new Date(t).toLocaleString(loc, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+  const fmtT = t => new Date(t).toLocaleString(loc,
+    { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+    + ' UTC';
 
-  const req = [[L('campaign name', 'nom de la campagne'), meta.name], [L('organisation', 'organisation'), meta.organization], ['instrument', meta.instrument]]
+  const req = [[L('campaign name', 'nom de la campagne'), meta.name],
+    [L('organisation', 'organisation'), meta.organization], ['instrument', meta.instrument]]
     .filter(x => !String(x[1] || '').trim()).map(x => x[0]);
-  if (req.length) add('err', L('Required fields missing: ', 'Champs obligatoires manquants : ') + req.join(', ') + '.');
+  if (req.length)
+    add('err', L('Required fields missing: ', 'Champs obligatoires manquants : ') + req.join(', ') + '.');
 
-  if (!table || !table.raw.rows.length) { add('err', L('No data: drop a file or paste its content.', 'Aucune donnée : déposez un fichier ou collez son contenu.')); return C; }
+  if (!table || !table.raw.rows.length) {
+    add('err', L('No data: drop a file or paste its content.',
+      'Aucune donnée : déposez un fichier ou collez son contenu.'));
+    return C;
+  }
   if (table.missingCols.length) {
-    add('err', L('Missing columns: ', 'Colonnes manquantes : ') + table.missingCols.join(', ') + L('. See the standard format below.', '. Voir le format standard plus bas.'));
+    add('err', L('Missing columns: ', 'Colonnes manquantes : ') + table.missingCols.join(', ')
+      + L('. See the standard format below.', '. Voir le format standard plus bas.'));
     return C;
   }
   const rows = table.rows;
-  add('ok', L(`${table.format === 'ctd' ? 'Sailowtech CTD export' : 'Standard format'} recognised: ${fmtN(rows.length)} measurements.`, `${table.format === 'ctd' ? 'Export de la CTD Sailowtech' : 'Format standard'} reconnu : ${fmtN(rows.length)} mesures.`));
+  add('ok', L(`${table.format === 'ctd'
+    ? 'Sailowtech CTD export'
+    : 'Standard format'} recognised: ${fmtN(rows.length)} measurements.`,
+    `${table.format === 'ctd'
+      ? 'Export de la CTD Sailowtech'
+      : 'Format standard'} reconnu : ${fmtN(rows.length)} mesures.`));
   const sk = Object.entries(table.skipped);
-  if (sk.length) add('info', L('Ignored, not in the catalogue: ', 'Ignoré, hors catalogue : ') + sk.map(([q, n]) => `${q} (${fmtN(n)})`).join(', ') + '.');
-  if (!rows.length) { add('err', L('No recognised quantity in the file.', 'Aucune grandeur reconnue dans le fichier.')); return C; }
+  if (sk.length)
+    add('info', L('Ignored, not in the catalogue: ', 'Ignoré, hors catalogue : ')
+      + sk.map(([q, n]) => `${q} (${fmtN(n)})`).join(', ') + '.');
+  if (!rows.length) {
+    add('err', L('No recognised quantity in the file.', 'Aucune grandeur reconnue dans le fichier.'));
+    return C;
+  }
 
   const badT = rows.filter(r => isNaN(r.time)).length;
   const ts = rows.filter(r => !isNaN(r.time)).map(r => r.time);
-  if (badT) add('err', L(`${fmtN(badT)} measurement(s) without a readable date${table.format === 'ctd' ? ': was the probe’s clock set?' : '. Expected format: 2026-07-14T08:40:00Z.'}`, `${fmtN(badT)} mesure(s) sans date lisible${table.format === 'ctd' ? ' : l’horloge de la sonde était-elle réglée ?' : '. Format attendu : 2026-07-14T08:40:00Z.'}`));
+  if (badT) add('err',
+    L(`${fmtN(badT)} measurement(s) without a readable date${table.format === 'ctd'
+      ? ': was the probe’s clock set?'
+      : '. Expected format: 2026-07-14T08:40:00Z.'}`,
+      `${fmtN(badT)} mesure(s) sans date lisible${table.format === 'ctd'
+        ? ' : l’horloge de la sonde était-elle réglée ?'
+        : '. Format attendu : 2026-07-14T08:40:00Z.'}`));
   if (ts.length) {
     const lo = Math.min(...ts), hi = Math.max(...ts);
-    if (hi > Date.now() + 864e5) add('err', L('Some dates are in the future: check the clock or the time zone (UTC expected).', 'Des dates sont dans le futur : vérifiez l’horloge ou le fuseau (UTC attendu).'));
+    if (hi > Date.now() + 864e5)
+      add('err', L('Some dates are in the future: check the clock or the time zone (UTC expected).',
+        'Des dates sont dans le futur : vérifiez l’horloge ou le fuseau (UTC attendu).'));
     else add('ok', `Dates${L(':', ' :')} ${fmtT(lo)} → ${fmtT(hi)}.`);
   }
 
   const noPos = rows.filter(r => isNaN(r.lat) || isNaN(r.lon)).length;
-  if (noPos) add('err', L(`${fmtN(noPos)} measurement(s) without a position: give it in “Position or depth missing from the file”.`, `${fmtN(noPos)} mesure(s) sans position : indiquez-la dans « Position ou profondeur absentes du fichier ».`));
+  if (noPos) add('err',
+    L(`${fmtN(noPos)} measurement(s) without a position: give it in “Position or depth missing from the file”.`,
+      `${fmtN(noPos)} mesure(s) sans position : indiquez-la dans « Position ou profondeur absentes du fichier ».`));
   const pos = new Map();
   rows.forEach(r => { if (!isNaN(r.lat) && !isNaN(r.lon)) pos.set(r.lat.toFixed(5) + ',' + r.lon.toFixed(5), r); });
   const out = [...pos.values()].filter(r => !zoneOf(r.lon, r.lat, zones));
   const zn = Obs.zoneName || (z => z);
-  if (out.length) add('warn', L(`${out.length} position(s) outside the known areas (${out.slice(0, 2).map(r => r.lat + ', ' + r.lon).join('; ')}): a typo?`, `${out.length} position(s) hors des zones connues (${out.slice(0, 2).map(r => r.lat + ', ' + r.lon).join(' ; ')}) : faute de frappe ?`));
-  else if (pos.size) { const zs = [...new Set([...pos.values()].map(r => zn(zoneOf(r.lon, r.lat, zones))))].join(', '); add('ok', L(`${fmtN(pos.size)} position(s), all in a known area (${zs}).`, `${fmtN(pos.size)} position(s), toutes dans une zone connue (${zs}).`)); }
-  if (meta.kind === 'fixed' && pos.size > 1) add('warn', L(`Fixed station, but ${pos.size} different positions in the file.`, `Station fixe, mais ${pos.size} positions différentes dans le fichier.`));
+  if (out.length)
+    add('warn', L(`${out.length} position(s) outside the known areas (${out.slice(0, 2).map(r => r.lat + ', ' + r.lon)
+      .join('; ')}): a typo?`,
+      `${out.length} position(s) hors des zones connues (${out.slice(0, 2).map(r => r.lat + ', ' + r.lon)
+        .join(' ; ')}) : faute de frappe ?`));
+  else if (pos.size) {
+    const zs = [...new Set([...pos.values()].map(r => zn(zoneOf(r.lon, r.lat, zones))))].join(', ');
+    add('ok', L(`${fmtN(pos.size)} position(s), all in a known area (${zs}).`,
+      `${fmtN(pos.size)} position(s), toutes dans une zone connue (${zs}).`));
+  }
+  if (meta.kind === 'fixed' && pos.size > 1)
+    add('warn', L(`Fixed station, but ${pos.size} different positions in the file.`,
+      `Station fixe, mais ${pos.size} positions différentes dans le fichier.`));
 
   const unk = [...new Set(rows.filter(r => !catalogue[r.variable]).map(r => r.variable))];
-  if (unk.length) add('err', L('Unknown variable(s): ', 'Variable(s) inconnue(s) : ') + unk.join(', ') + L('. See the list of accepted variables.', '. Voir la liste des variables acceptées.'));
+  if (unk.length)
+    add('err', L('Unknown variable(s): ', 'Variable(s) inconnue(s) : ') + unk.join(', ')
+      + L('. See the list of accepted variables.', '. Voir la liste des variables acceptées.'));
   const badU = [...new Set(rows.filter(r => catalogue[r.variable] && r.unit !== catalogue[r.variable].unit)
     .map(r => `« ${r.unit || 'vide'} » pour ${r.variable} (attendu ${catalogue[r.variable].unit})`))];
   if (badU.length) add('err', L('Unexpected unit(s): ', 'Unité(s) inattendue(s) : ') + badU.join(' ; ') + '.');
-  if (!unk.length && !badU.length) add('ok', L('Variables and units as expected: ', 'Variables et unités conformes : ') + [...new Set(rows.map(r => catalogue[r.variable].label.toLowerCase()))].join(', ') + '.');
+  if (!unk.length && !badU.length)
+    add('ok', L('Variables and units as expected: ', 'Variables et unités conformes : ')
+      + [...new Set(rows.map(r => catalogue[r.variable].label.toLowerCase()))].join(', ') + '.');
 
   const badV = rows.filter(r => isNaN(r.value)).length;
-  if (badV) add('err', L(`${fmtN(badV)} empty or non-numeric value(s).`, `${fmtN(badV)} valeur(s) vide(s) ou non numérique(s).`));
+  if (badV) add('err',
+    L(`${fmtN(badV)} empty or non-numeric value(s).`, `${fmtN(badV)} valeur(s) vide(s) ou non numérique(s).`));
   let oor = 0;
   rows.forEach(r => {
     const v = catalogue[r.variable];
-    if (v && !isNaN(r.value) && ((v.min_value != null && r.value < v.min_value) || (v.max_value != null && r.value > v.max_value))) { r.quality_flag = 3; oor++; }
+    if (v && !isNaN(r.value)
+      && ((v.min_value != null && r.value < v.min_value) || (v.max_value != null && r.value > v.max_value))) {
+        r.quality_flag = 3;
+        oor++;
+      }
   });
-  if (oor) add('warn', L(`${fmtN(oor)} value(s) outside the plausible ranges: they will be flagged “doubtful”.`, `${fmtN(oor)} valeur(s) hors des plages plausibles : elles seront marquées « douteuses ».`));
+  if (oor) add('warn',
+    L(`${fmtN(oor)} value(s) outside the plausible ranges: they will be flagged “doubtful”.`,
+      `${fmtN(oor)} valeur(s) hors des plages plausibles : elles seront marquées « douteuses ».`));
 
   const withDepth = rows.filter(r => r.depth != null && !isNaN(r.depth)).length;
-  if (meta.kind === 'profile' && !withDepth) add('warn', L('No depth: without a pressure sensor, the profiles will be shown against time.', 'Aucune profondeur : sans capteur de pression, les profils s’afficheront en fonction du temps.'));
-  if (rows.some(r => r.depth != null && r.depth < 0)) add('err', L('Negative depths: depth counts downwards, in metres.', 'Profondeurs négatives : la profondeur se compte vers le bas, en mètres.'));
+  if (meta.kind === 'profile' && !withDepth)
+    add('warn', L('No depth: without a pressure sensor, the profiles will be shown against time.',
+      'Aucune profondeur : sans capteur de pression, les profils s’afficheront en fonction du temps.'));
+  if (rows.some(r => r.depth != null && r.depth < 0))
+    add('err', L('Negative depths: depth counts downwards, in metres.',
+      'Profondeurs négatives : la profondeur se compte vers le bas, en mètres.'));
 
-  if (meta.kind === 'plankton') add('ok', L('Plankton imaged with the PlanktoScope: no calibration date needed, the classes are checked by a person on EcoTaxa.', 'Plancton photographié au PlanktoScope : pas de date d’étalonnage à donner, les classes sont vérifiées par une personne sur EcoTaxa.'));
-  else if (meta.kind === 'sample') add('ok', L('Samples analysed in a laboratory: calibration is the laboratory’s job (internal standards, blanks).', 'Échantillons analysés en laboratoire : l’étalonnage relève du laboratoire (étalons internes, blancs).'));
-  else if (!meta.calibration_date) add('err', L('Date of the last calibration missing: essential for the data to be usable for science.', 'Date du dernier étalonnage manquante : indispensable pour que les données servent à la science.'));
+  if (meta.kind === 'plankton')
+    add('ok', L('Plankton imaged with the PlanktoScope: no calibration date needed, the classes are checked by a person on EcoTaxa.',
+      'Plancton photographié au PlanktoScope : pas de date d’étalonnage à donner, les classes sont vérifiées par une personne sur EcoTaxa.'));
+  else if (meta.kind === 'sample')
+    add('ok', L('Samples analysed in a laboratory: calibration is the laboratory’s job (internal standards, blanks).',
+      'Échantillons analysés en laboratoire : l’étalonnage relève du laboratoire (étalons internes, blancs).'));
+  else if (!meta.calibration_date)
+    add('err', L('Date of the last calibration missing: essential for the data to be usable for science.',
+      'Date du dernier étalonnage manquante : indispensable pour que les données servent à la science.'));
   else if (ts.length) {
     const mo = (Math.min(...ts) - Date.parse(meta.calibration_date)) / (30.44 * 864e5);
-    if (mo < 0) add('warn', L('The calibration is later than the measurements: check the date.', 'L’étalonnage est postérieur aux mesures : vérifiez la date.'));
-    else if (mo > 12) add('warn', L(`Calibrated ${Math.round(mo)} months before the measurements: more than 12 months, to be explained in the description.`, `Étalonnage ${Math.round(mo)} mois avant les mesures : plus de 12 mois, à expliquer dans la description.`));
-    else add('ok', L(`Calibrated ${Math.round(mo)} month(s) before the measurements.`, `Étalonné ${Math.round(mo)} mois avant les mesures.`));
+    if (mo < 0) add('warn',
+      L('The calibration is later than the measurements: check the date.',
+        'L’étalonnage est postérieur aux mesures : vérifiez la date.'));
+    else if (mo > 12)
+      add('warn', L(`Calibrated ${Math.round(mo)} months before the measurements: more than 12 months, to be explained in the description.`,
+        `Étalonnage ${Math.round(mo)} mois avant les mesures : plus de 12 mois, à expliquer dans la description.`));
+    else add('ok',
+      L(`Calibrated ${Math.round(mo)} month(s) before the measurements.`,
+        `Étalonné ${Math.round(mo)} mois avant les mesures.`));
   }
-  add('ok', L(`Licence ${meta.license}: free reuse${meta.license === 'CC BY 4.0' ? ' with citation' : ''}.`, `Licence ${meta.license} : réutilisation libre${meta.license === 'CC BY 4.0' ? ' avec citation' : ''}.`));
+  add('ok', L(`Licence ${meta.license}: free reuse${meta.license === 'CC BY 4.0' ? ' with citation' : ''}.`,
+    `Licence ${meta.license} : réutilisation libre${meta.license === 'CC BY 4.0' ? ' avec citation' : ''}.`));
   return C;
 }
 // --- Séries des stations ------------------------------------------------------
@@ -239,7 +312,9 @@ function runChecks(table, meta, catalogue, zones) {
 const EPOCH = Date.parse('2000-01-01T00:00:00Z');
 function bucketize(arr, bucket_s) {
   const iso = t => new Date(t).toISOString();
-  if (!bucket_s) return arr.map(m => ({ time: iso(m.t), value: m.value, vmin: m.value, vmax: m.value, n: 1, quality_flag: m.quality_flag, qc_reason: m.qc_reason || null }));
+  if (!bucket_s)
+    return arr.map(m => ({ time: iso(m.t), value: m.value, vmin: m.value, vmax: m.value, n: 1,
+      quality_flag: m.quality_flag, qc_reason: m.qc_reason || null }));
   const B = bucket_s * 1000, g = new Map();
   for (const m of arr) {
     if (m.quality_flag >= 3) continue;
@@ -247,7 +322,9 @@ function bucketize(arr, bucket_s) {
     const s = g.get(k) || (g.set(k, { sum: 0, n: 0, min: Infinity, max: -Infinity }), g.get(k));
     s.sum += m.value; s.n++; s.min = Math.min(s.min, m.value); s.max = Math.max(s.max, m.value);
   }
-  return [...g].sort((x, y) => x[0] - y[0]).map(([k, s]) => ({ time: iso(k), value: s.sum / s.n, vmin: s.min, vmax: s.max, n: s.n, quality_flag: 1, qc_reason: null }));
+  return [...g].sort((x, y) => x[0] - y[0])
+    .map(([k, s]) => ({ time: iso(k), value: s.sum / s.n, vmin: s.min, vmax: s.max, n: s.n, quality_flag: 1,
+      qc_reason: null }));
 }
   Object.assign(Obs, { canonUnit, parseDelimited, parseTime, readTable, zoneOf, runChecks, bucketize });
 })();
