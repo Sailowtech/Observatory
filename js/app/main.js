@@ -1,7 +1,7 @@
 // Démarrage : navigation, changement de langue, boutons, rafraîchissement.
 (function () {
 const {
-  repoUrl, L, resizeCharts, createBackend, createMap, CONFIG, $, esc, fail, texts, n0, toast, S, dataBase,
+  repoUrl, L, resizeCharts, createBackend, createMap, CONFIG, $, esc, fail, texts, toast, S, dataBase,
   selInSpan, GROUP_ZOOM, permSt, camp, ficheUrl, siteById, siteVisits, renderTaxa, setMode, renderHeader,
   renderMap, renderCampSelect, renderSpanSelect, openCampaign, visible, pickProfile, openStation, select,
   renderPanel, renderStationsPage, downloadStation, applyFlag, zoomRange, renderSitePage, renderSiteChart,
@@ -53,6 +53,18 @@ df = pd.read_csv("${b}campaigns/" + c["id"] + "/data.csv")`;
 
 // ---- navigation
 const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'apropos', 'fiche', 'lieu'];
+const TITLE = document.title;
+
+// Retour d'une fiche : son jeu de données reste sélectionné si la carte le montre, sinon rien ne l'est
+function backToMap() {
+  S.mapStale = false;
+  const s = S.sel;
+  const shown = !s || (s.kind === 'station'
+    ? S.mode !== 'plankton' && $('#k-fixed').checked
+    : visible().some(c => c.id === s.cid) && selInSpan());
+  select(shown ? s : null);
+}
+
 function route() {
   const h = location.hash.slice(1).split('/')[0], v = VIEWS.includes(h) ? h : 'carte', was = S.view;
   VIEWS.forEach(x => { $('#v-' + x).hidden = x !== v; });
@@ -65,35 +77,34 @@ function route() {
   if (tab) nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
   S.view = v;
   document.body.dataset.view = v;
+  // ménage de la page quittée, quelle que soit la suivante
+  if (was === 'lieu' && v !== 'lieu') {
+    $('#v-lieu').innerHTML = ''; S.siteKey = null; S.lmap = null;
+    document.title = TITLE;
+  }
+  if (was === 'fiche' && v !== 'fiche') {
+    $('#v-fiche').innerHTML = ''; S.ficheKey = null; S.fmap = null; S.mapStale = true;
+    S.panelTok++;                                      // un graphique encore en chargement n'a plus où s'afficher
+    document.title = TITLE;
+  }
   if (v === 'lieu') {
     if (was !== 'lieu') window.scrollTo(0, 0);
     S.siteKey = null;
     renderSitePage().catch(e => fail(e, L('Site', 'Lieu')));
-    return;
-  }
-  if (was === 'lieu') {
-    $('#v-lieu').innerHTML = '';
-    S.siteKey = null;
-    S.lmap = null;
-    document.title = 'Sailowtech Observatory';
   }
   if (v === 'fiche') {
     if (was !== 'fiche') { $('#panel').innerHTML = ''; window.scrollTo(0, 0); }
     renderFiche();
-    return;
   }
-  if (was === 'fiche') {
-    $('#v-fiche').innerHTML = '';
-    S.ficheKey = null;
-    S.fmap = null;
-    document.title = 'Sailowtech Observatory';
-    renderPanel();
+  if (v === 'carte') {
+    S.map.resize();
+    if (S.mapStale) backToMap(); else resizeCharts($('#panel'));
   }
-  if (v === 'carte') { S.map.resize(); resizeCharts($('#panel')); }
   if (v === 'contribuer') showCtab();
 }
 
 function renderAll() {
+  renderStatic();
   renderHeader(); renderCampSelect(); renderSpanSelect(); renderTaxa(); renderMap(!S.fitted); S.fitted = true;
   renderPanel(); renderCampaigns(); renderContrib(); renderStationsPage();
   if (S.view === 'fiche') { S.ficheKey = null; renderFiche(); }
@@ -101,7 +112,9 @@ function renderAll() {
 }
 
 async function reload() {
-  S.cache.clear(); S.plk = null;
+  S.cache.clear(); S.zoneOf.clear(); S.plk = null;
+  S.cat = Obs.catLabels(Object.fromEntries((await S.be.catalogue()).map(v => [v.name, v])));
+  S.zones = await S.be.zones();
   [S.camps, S.stations, S.perm, S.latest, S.sites,
     S.sectors] = await Promise.all([S.be.campaigns(), S.be.stations(), S.be.permStations(), S.be.latest(),
       S.be.sites ? S.be.sites() : [], S.be.sectors ? S.be.sectors() : []]);
@@ -112,19 +125,18 @@ async function reload() {
 function relang() {
   texts();
   Obs.catLabels(S.cat);
-  renderStatic();
   renderAll();
   if (S.view === 'carte') resizeCharts($('#panel'));
 }
 
 // Nouvelles données : index relu toutes les 4 minutes (en démo, une mesure arrive toutes les 20 s)
 async function tick() {
-  if (document.hidden) return;
+  if (document.hidden || $('#flagform')?.open) return;    // un formulaire en cours ne doit pas être redessiné
   try { if (await S.be.refresh()) return reload(); S.latest = await S.be.latest(); } catch { return; }
   renderHeader();
   if (S.view === 'carte') renderMap(false);
   else if (S.view !== 'fiche') return;                 // ni carte ni fiche à l'écran : rien à redessiner
-  const busy = document.activeElement?.matches('#panel input, #panel select, #panel textarea') || $('#flagform')?.open;
+  const busy = document.activeElement?.matches('.panel input, .panel select, .panel textarea');
   if (S.sel?.kind === 'station' ? !busy && S.period !== '1an' : !S.sel) renderPanel();
 }
 
@@ -161,7 +173,7 @@ function wire() {
   }));
   $('#q').addEventListener('input', renderCampaigns);
   FIELDS.forEach(id => $('#' + id).addEventListener('input', () => {
-    if (id === 'f-csv') { S.text = $('#f-csv').value; S.file = null; $('#filenote').textContent = ''; }
+    if (id === 'f-csv') { S.text = $('#f-csv').value; S.file = null; }
     recompute();
   }));
   ['#f-kind', '#f-lic'].forEach(s => $(s).addEventListener('change', recompute));
@@ -169,8 +181,6 @@ function wire() {
     const f = e.target.files[0]; if (!f) return;
     S.file = f; S.text = await f.text();
     $('#f-csv').value = S.text.length < 200000 ? S.text : '';
-    $('#filenote').textContent = L(`${f.name} loaded (${n0(f.size / 1024)} kB).`,
-      `${f.name} chargé (${n0(f.size / 1024)} ko).`);
     recompute();
   });
   $('#clear').addEventListener('click', clearForm);
@@ -231,10 +241,7 @@ async function boot() {
     S.be = await createBackend();
     $('#demo').hidden = S.be.mode !== 'demo';
     document.body.classList.toggle('has-demo', S.be.mode === 'demo');
-    S.cat = Obs.catLabels(Object.fromEntries((await S.be.catalogue()).map(v => [v.name, v])));
-    S.zones = await S.be.zones();
     S.map = createMap($('#map'), CONFIG, select, () => renderMap(false));
-    renderStatic();
     wire();
     await reload();
     route();

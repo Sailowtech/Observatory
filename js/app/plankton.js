@@ -133,7 +133,7 @@ async function renderPlanktonMap(fit) {
     return {
       lat: o.lat, lon: o.lon, group: many, count: o.l.length, partial,
       ...(tx ? { size: { share: vals[tx] || 0,
-        color: MAIN_TAXA.includes(tx) ? taxonColor(tx) : '#1b708a' } }
+        color: MAIN_TAXA.includes(tx) ? taxonColor(tx) : 'var(--brand)' } }
           : { parts: inOrder(sh).map(k => ({ share: sh[k], color: taxonColor(k) })) }),
       label: tx ? `${name ? name + ' · ' : ''}${pct(vals[tx] || 0)}` : name,
       title: `${head}. ${text}${partial ? L('. Sorting in progress', '. Tri en cours') : ''}`,

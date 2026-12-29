@@ -90,5 +90,5 @@ function githubBackend() {
     pending: pendingFromGitHub
   };
 }
-  Object.assign(Obs, { createBackend, repoUrl, issueUrl, pendingFromGitHub });
+  Object.assign(Obs, { createBackend, repoUrl, issueUrl });
 })();

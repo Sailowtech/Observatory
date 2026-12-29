@@ -23,7 +23,8 @@ const targetOf = f => f.kind === 'station'
 async function renderFiche() {
   const f = parseFiche(), root = $('#v-fiche');
   if (!f || f.missing) {
-    S.ficheKey = null;
+    S.ficheKey = null; S.fmap = null; S.sel = null;
+    document.title = 'Sailowtech Observatory';
     root.innerHTML = `<p class="crumb"><a href="#carte">${L('Map',
       'Carte')}</a> / ${L('Details',
         'Fiche')}</p><h2>${L('Dataset not found',
@@ -35,6 +36,7 @@ async function renderFiche() {
   const k = t.kind + t.id;
   if (S.ficheKey !== k) {                         // nouvelle fiche : en-tête, onglets, mini-carte
     S.ficheKey = k;
+    S.panelTok++;                                 // l'ancien panneau disparaît : son graphique en chargement aussi
     const c = f.c, st = f.st;
     const sub = c ? `${TXT.KIND[c.kind]}, ${esc(c.organization)} ${badge(c.status)}`
       : `${st.kind === 'mobile'
@@ -58,7 +60,8 @@ async function renderFiche() {
       <div id="ft-other"></div>`;
     S.fmap = createMap($('#fmap'), CONFIG, s => { S.sel = s; S.fmap.select(s); renderPanel(); });
     ficheMapData(f);
-    S.sel = c ? { cid: c.id, kind: c.kind, lat: stOf(c.id)[0]?.lat,
+    // le profil déjà choisi le reste (changement de langue, nouvelles données, arrivée depuis la carte)
+    if (c ? S.sel?.cid !== c.id : S.sel?.sid !== st.id) S.sel = c ? { cid: c.id, kind: c.kind, lat: stOf(c.id)[0]?.lat,
       lon: stOf(c.id)[0]?.lon }
         : { sid: st.id, kind: 'station', lat: posOf(st)?.[0] ?? null, lon: posOf(st)?.[1] ?? null };
     S.fmap.select(S.sel);

@@ -81,6 +81,40 @@ export const STEPS = [
     const r = await Obs.createBackend(), sites = r.sites ? await r.sites() : [];
     return sites.map(s => [s.id, 'lieu/' + s.id]);
   }],
+  // Rien ne doit rester de la page précédente
+  ['restes entre deux pages', async () => {
+    const S = Obs.S, go = async h => { location.hash = h; await T.wait(400); };
+    const must = (ok, what) => { if (!ok) throw new Error('il reste quelque chose de la page précédente : ' + what); };
+    const c = S.camps.find(c => c.kind === 'profile' && S.stations.filter(s => s.campaign_id === c.id).length > 1);
+    const fiche = 'fiche/campagne/' + c.id;
+    await go(fiche); await T.filled('#fpanel h2', fiche);
+    must(document.title.startsWith(c.name), 'titre de la fiche');
+    if (S.sites.length) {
+      await go('lieu/' + S.sites[0].id);
+      must(!document.querySelector('#v-fiche').innerHTML, 'la fiche, sous le lieu');
+      await go('carte'); await T.filled('#panel h2', 'panneau de la carte');
+      must(!document.title.includes('–'), 'titre du lieu');
+      await go(fiche); await T.filled('#fpanel h2', fiche);
+      must(document.title.startsWith(c.name), 'titre du lieu, sur la fiche');
+    }
+    // page quittée pendant que ses mesures se chargent
+    for (const h of [fiche, 'lieu/' + (S.sites[0]?.id || ''), 'stations', fiche, 'carte', fiche]) { S.cache.clear(); location.hash = h; await T.wait(15); }
+    await T.filled('#fpanel h2', fiche);
+    // le profil choisi survit au changement de langue
+    document.querySelector('#fpanel [data-pstep="1"]').click(); await T.wait(500);
+    const chosen = document.querySelector('#psel').value;
+    for (let i = 0; i < 2; i++) { document.querySelector('#lang').click(); await T.wait(600); }
+    await T.filled('#fpanel h2', fiche);
+    must(document.querySelector('#psel').value === chosen, 'le premier profil au lieu de celui choisi');
+    await go(fiche + '/reproduire');
+    for (let i = 0; i < 2; i++) { S.cache.clear(); document.querySelector('#lang').click(); await T.wait(600); }
+    await go('fiche/campagne/inconnue');
+    must(!document.title.includes('–') && !S.sel, 'la fiche d’avant');
+    // retour à la carte : la sélection et la liste des campagnes disent la même chose
+    await go(fiche); await T.filled('#fpanel h2', fiche);
+    await go('carte'); await T.filled('#panel h2', 'panneau de la carte');
+    must(document.querySelector('#f-camp').value === (S.sel?.cid || 'all'), 'une autre campagne dans la liste');
+  }],
   ['changement de langue', async () => {
     location.hash = 'carte'; await T.wait(300);
     document.querySelector('#lang').click(); await T.wait(700);

@@ -13,6 +13,7 @@ const S = {
   perm: [], latest: [],     // stations en continu ; leurs dernières mesures
   zones: [], sectors: [], sites: [],
   cache: new Map(),         // mesures déjà lues, par campagne
+  zoneOf: new Map(),        // zone (lac) de chaque position déjà cherchée
   plk: null,                // échantillons de plancton, pour le mode Plancton
 
   // ce qui est affiché
@@ -24,12 +25,15 @@ const S = {
   period: '7j',             // période du graphique d'une station
   profiles: null,           // profils ou échantillons que l'on peut faire défiler
   map: null, fmap: null, lmap: null,   // cartes : accueil, fiche, lieu
+  mapStale: false,          // une fiche a changé la sélection : la carte est à redessiner au retour
   fitted: false,            // la carte a-t-elle déjà été cadrée ?
   panelTok: 0,              // numéro du dernier affichage du panneau : une réponse arrivée trop tard est ignorée
   ficheKey: null, siteKey: null,   // fiche et lieu déjà affichés
 
   // formulaires de contribution
-  text: '', file: null, table: null, checks: [], pok: false
+  text: '', file: null, table: null, checks: [], pok: false,
+  eco: null,                // projets EcoTaxa déjà lus
+  pgroups: null             // échantillons proposés dans la liste, par sortie
 };
 
 const dataBase = () => S.be.base || 'https://sailowtech.github.io/Observatory-data/';
@@ -106,11 +110,10 @@ const SECTOR_ZOOM = 10.5;    // en dessous : les mesures d'un secteur du lac (Ha
 const LAKE_ZOOM = 9.75;      // en dessous : un lac découpé en secteurs n'a plus qu'une étiquette
 const GROUP_ZOOM = 9;        // en dessous : les lacs d'un même groupe (« Suisse », zones.json) partagent une étiquette
 const ZONE_PX = 120;         // une zone dont les mesures tiennent dans moins de 120 px n'a plus qu'une étiquette
-const zoneCache = new Map();
 const zoneAt = (lon, lat) => {
   const k = key(lat, lon);
-  if (!zoneCache.has(k)) zoneCache.set(k, zoneOf(lon, lat, S.zones));
-  return zoneCache.get(k);
+  if (!S.zoneOf.has(k)) S.zoneOf.set(k, zoneOf(lon, lat, S.zones));
+  return S.zoneOf.get(k);
 };
 
 // Secteur d'une position (sectors.json) : contours larges, donc valables seulement dans leur zone (le Haut-Lac

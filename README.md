@@ -100,8 +100,9 @@ from a file loaded later, write `Obs.name()` inside a function.
 | Change a fixed text (About, Data…) | `index.html`, in both languages |
 | Add a page | a `<section id="v-name">` and a menu link in `index.html`, its name in `VIEWS` (`js/app/main.js`), and a step in `tests/` |
 
-After changing a script or the stylesheet, raise the number in every `?v=63` of `index.html`
-(63 → 64): otherwise visitors may keep the old file for a while.
+Nothing else to update: when publishing, `deploy.yml` adds the version to the address of each script and of the
+stylesheet, so visitors never keep an old file. The colours shared by the pages and the map are written once, at the
+top of `css/style.css`.
 
 `js/csv.js` must keep its name and place: the data repository's Actions read it.
 

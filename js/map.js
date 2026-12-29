@@ -7,6 +7,11 @@ const point = (lon, lat, props) => ({ type: 'Feature', geometry: { type: 'Point'
 const line = (coords, props) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords },
   properties: props });
 
+// Couleurs des repères : écrites une seule fois, en haut de css/style.css
+const COL = {};
+for (const n of ['ink', 'acc', 'point', 'sel', 'route', 'track'])
+  COL[n] = getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
+
 // Fonds de carte gratuits, sans clé d'API.
 // Les serveurs d'OpenStreetMap refusent les pages ouvertes depuis un fichier
 // (pas d'en-tête Referer) : dans ce cas on n'en propose pas, et la carte
@@ -188,7 +193,7 @@ function ringSvg(r) {
   if (r.size) {
     const q = r.size.share > 0 ? Math.max(3, R * Math.sqrt(r.size.share / 100)) : 0;
     s = `<circle cx="${c}" cy="${c}" r="${R}" fill="#fff" fill-opacity=".72" stroke="#fff"/>`
-      + (q ? `<circle cx="${c}" cy="${c}" r="${q}" fill="${r.size.color}"/>` : `<circle cx="${c}" cy="${c}" r="4" fill="none" stroke="#5b6673" stroke-width="1.5"/>`);
+      + (q ? `<circle cx="${c}" cy="${c}" r="${q}" fill="${r.size.color}"/>` : `<circle cx="${c}" cy="${c}" r="4" fill="none" stroke="${Obs.OTHER_COLOR}" stroke-width="1.5"/>`);
   } else {
     const total = r.parts.reduce((a, p) => a + p.share, 0) || 1, gap = r.parts.length > 1 ? 1.5 : 0;
     let at = 0;
@@ -255,13 +260,13 @@ function createMap(el, cfg, onSelect, onZoom) {
         if (p.kind === 'route') {                       // route du bateau : trait fin, sans clic
           // pointillés : parcours reconstruit (pas de trace GPS)
           L.polyline(f.geometry.coordinates.map(ll),
-            { renderer, color: p.sel ? '#d96b00' : '#0b4f6c', weight: p.sel ? 2.6 : 1.6, opacity: p.sel ? .9 : .55,
+            { renderer, color: p.sel ? COL.sel : COL.route, weight: p.sel ? 2.6 : 1.6, opacity: p.sel ? .9 : .55,
               dashArray: p.approx ? '2 6' : null, lineCap: 'round', interactive: false })
             .addTo(gLines);
           continue;
         }
         L.polyline(f.geometry.coordinates.map(ll),
-          { renderer, color: '#2fb4b6', weight: p.sel ? 7 : 5, opacity: .9, lineCap: 'round' })
+          { renderer, color: COL.track, weight: p.sel ? 7 : 5, opacity: .9, lineCap: 'round' })
           .on('click', e => onSelect({ cid: p.cid, kind: 'track', lat: e.latlng.lat, lon: e.latlng.lng }))
           .addTo(gLines);
       }
@@ -270,12 +275,12 @@ function createMap(el, cfg, onSelect, onZoom) {
         L.circleMarker(ll(f.geometry.coordinates),
           { renderer, radius: fixed ? 8 : 7, color: '#ffffff', weight: 2,
             fillColor: fixed
-              ? '#072b5d'
+              ? COL.ink
               : p.kind === 'sample'
               ? '#8a4fd8'
               : p.kind === 'plankton'
               ? '#237a32'
-              : '#ff8a1f',
+              : COL.point,
             fillOpacity: 1 })
           .on('click', () => onSelect({ cid: p.cid, kind: p.kind, lat: p.lat, lon: p.lon }))
           .addTo(gPoints);
@@ -325,11 +330,11 @@ function createMap(el, cfg, onSelect, onZoom) {
         } else {
           // trait clair bordé de sombre : visible sur l'eau foncée comme sur les fonds clairs
           L.circle([s.lat, s.lon],
-            { renderer, radius: s.radius_m, color: '#072b5d', opacity: .45, weight: 3.5, fill: true, fillColor: '#fff',
+            { renderer, radius: s.radius_m, color: COL.ink, opacity: .45, weight: 3.5, fill: true, fillColor: '#fff',
               fillOpacity: .07, interactive: false })
             .addTo(gSites);
           L.circle([s.lat, s.lon],
-            { renderer, radius: s.radius_m, color: on ? '#ffa83e' : '#fff', opacity: on ? 1 : .9,
+            { renderer, radius: s.radius_m, color: on ? COL.acc : '#fff', opacity: on ? 1 : .9,
               weight: on ? 2.6 : 1.4, dashArray: '5 4', fill: false, interactive: false })
             .addTo(gSites);
           L.marker([s.lat, s.lon],
@@ -375,7 +380,7 @@ function createMap(el, cfg, onSelect, onZoom) {
       // même renderer que les points : un second canvas recouvrirait la carte et bloquerait les clics
       if (s && s.kind !== 'track' && s.lat != null)
         L.circleMarker([s.lat, s.lon],
-          { renderer, radius: s.kind === 'station' ? 17 : 13, color: '#ffa83e', weight: 3, fill: false,
+          { renderer, radius: s.kind === 'station' ? 17 : 13, color: COL.acc, weight: 3, fill: false,
             interactive: false })
           .addTo(gSel);
     },

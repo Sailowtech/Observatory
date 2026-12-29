@@ -28,6 +28,7 @@ async function renderSitePage() {
   const id = decodeURIComponent(location.hash.slice(1).split('/')[1] || ''), s = siteById(id), root = $('#v-lieu');
   if (!s) {
     S.siteKey = null;
+    document.title = 'Sailowtech Observatory';
     root.innerHTML = `<p class="crumb"><a href="#carte">${L('Map',
       'Carte')}</a> / ${L('Site', 'Lieu')}</p><h2>${L('Site not found', 'Lieu introuvable')}</h2>`;
     return;
@@ -109,6 +110,7 @@ async function renderSiteChart(s, v) {
   // mesures de chaque sortie faites dans le cercle du lieu, découpées en profils
   const R = (await Promise.all(v.filter(x => x.c.kind === 'profile').map(x => rows(x.c.id)))).flat()
     .filter(r => r.depth_m != null && r.quality_flag !== 4 && distM(+r.lat, +r.lon, s.lat, s.lon) <= s.radius_m);
+  if (!el.isConnected) return;                   // page quittée pendant le chargement
   const vars = [...new Set(R.map(r => r.variable))].filter(x => S.cat[x]);
   if (!vars.length) {
     el.innerHTML = `<p class="note">${L('No profile at this site yet.', 'Pas encore de profil à ce lieu.')}</p>`;

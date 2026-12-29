@@ -14,7 +14,7 @@
 <link rel="icon" href="img/icon-192.png?v=1" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png?v=1">
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
-<link href="css/style.css?v=63" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
 </head>
 <body>
 <header class="topbar">
@@ -161,7 +161,7 @@
         <label><span data-fr="Organisation *">Organisation *</span><input type="text" id="p-org"></label>
         <label><span data-fr="Projet EcoTaxa (n°) *">EcoTaxa project (no.) *</span><input type="text" id="p-proj" inputmode="numeric" value="16120"></label>
         <label class="full"><span data-fr="Échantillons sur EcoTaxa *">Samples on EcoTaxa *</span><select id="p-pick"></select>
-          <span class="note" id="p-picknote" data-fr="Les échantillons de ce projet qui ne sont pas encore sur l’Observatory, regroupés par début de nom.">The samples of this project that are not on the Observatory yet, grouped by the start of their name.</span></label>
+          <span class="note" data-fr="Les échantillons de ce projet qui ne sont pas encore sur l’Observatory, regroupés par début de nom.">The samples of this project that are not on the Observatory yet, grouped by the start of their name.</span></label>
         <label><span data-fr="Nom court (facultatif)">Short name (optional)</span><input type="text" id="p-label" placeholder="Bret"><span class="note" data-fr="Affiché devant le numéro : Bret 1, Bret 2…">Shown before the number: Bret 1, Bret 2…</span></label>
         <label><span data-fr="Licence">Licence</span><select id="p-lic"><option>CC BY 4.0</option><option>CC0 1.0</option></select></label>
         <label class="full"><span data-fr="Description *">Description *</span><textarea id="p-desc" rows="3" placeholder="Place, boat, net (diameter, mesh), length of the tows, weather, who was there." data-fr-placeholder="Lieu, bateau, filet (diamètre, maille), durée des traits, météo, qui était là."></textarea></label>
@@ -328,24 +328,24 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
 <!-- Scripts classiques (pas de modules) : le site marche aussi ouvert directement depuis le dossier -->
-<script src="js/config.js?v=63"></script>
-<script src="js/i18n.js?v=63"></script>
+<script src="js/config.js"></script>
+<script src="js/i18n.js"></script>
 <script>Obs.applyLang();</script>
-<script src="js/csv.js?v=63"></script>
-<script src="js/demo-stations.js?v=63"></script>
-<script src="js/demo.js?v=63"></script>
-<script src="js/data.js?v=63"></script>
-<script src="js/map.js?v=63"></script>
-<script src="js/charts.js?v=63"></script>
-<script src="js/app/common.js?v=63"></script>
-<script src="js/app/state.js?v=63"></script>
-<script src="js/app/plankton.js?v=63"></script>
-<script src="js/app/map-view.js?v=63"></script>
-<script src="js/app/panel.js?v=63"></script>
-<script src="js/app/stations.js?v=63"></script>
-<script src="js/app/sites.js?v=63"></script>
-<script src="js/app/datasets.js?v=63"></script>
-<script src="js/app/contribute.js?v=63"></script>
-<script src="js/app/main.js?v=63"></script>
+<script src="js/csv.js"></script>
+<script src="js/demo-stations.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/data.js"></script>
+<script src="js/map.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app/common.js"></script>
+<script src="js/app/state.js"></script>
+<script src="js/app/plankton.js"></script>
+<script src="js/app/map-view.js"></script>
+<script src="js/app/panel.js"></script>
+<script src="js/app/stations.js"></script>
+<script src="js/app/sites.js"></script>
+<script src="js/app/datasets.js"></script>
+<script src="js/app/contribute.js"></script>
+<script src="js/app/main.js"></script>
 </body>
 </html>

@@ -1,13 +1,15 @@
 /* Sailowtech Observatory
    Une couleur de marque (bleu lac), des gris neutres, une couleur vive réservée aux données.
-   Clair par défaut, sombre si le système le demande. */
+   Clair seulement. */
 /* Charte reprise de sailowtech.ch : Montserrat, bleu marine, bleu pétrole, orange. */
 :root{color-scheme:light;
 --bg:#ffffff;--surface:#f4f7f9;--raised:#ffffff;
 --ink:#072b5d;--ink2:#2f4b70;--mute:#62758e;
 --line:#e2e8ee;--line2:#cbd5df;
---brand:#1b708a;--brand-ink:#ffffff;--brand-soft:#e6f2f5;
+--brand:#1b708a;--brand-soft:#e6f2f5;
 --acc:#ffa83e;--acc-ink:#b8650a;--acc-soft:#fff3e3;
+/* repères de la carte, lus aussi par js/map.js */
+--point:#ff8a1f;--sel:#d96b00;--route:#0b4f6c;--track:#2fb4b6;
 --ok:#16868a;--warn:#b8650a;--err:#b83227;
 --top:64px;--r:6px;--shadow:0 2px 10px rgba(7,43,93,.12)}
 *{box-sizing:border-box;min-width:0}
@@ -99,19 +101,19 @@ body.has-demo{--demo-h:37px}
 .modes button{flex:1}
 .legend .key{display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
 .legend .key i{width:11px;height:11px;border-radius:3px;flex:none}
-.legend .key i.dash{border:1.6px dashed #072b5d;border-radius:50%;width:13px;height:13px}
+.legend .key i.dash{border:1.6px dashed var(--ink);border-radius:50%;width:13px;height:13px}
 .legend .warnline{flex-basis:100%;font-size:12px;line-height:1.4}
 .ringmark{background:none;border:0}
 .ring{display:block;position:relative;cursor:pointer}
 .ring svg{display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
-.ring text{font:700 14px Montserrat,Helvetica,Arial,sans-serif;fill:#072b5d}
-.ring .edge{stroke:#072b5d}
-.ring>span{position:absolute;top:100%;left:50%;transform:translate(-50%,-3px);white-space:nowrap;padding:3px 7px;border-radius:9px;background:rgba(255,255,255,.94);color:#072b5d;font:600 12px/1 Montserrat,Helvetica,Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.2)}
-.ringmark.on .edge{stroke:#ffa83e;stroke-width:3.5}
+.ring text{font:700 14px Montserrat,Helvetica,Arial,sans-serif;fill:var(--ink)}
+.ring .edge{stroke:var(--ink)}
+.ring>span{position:absolute;top:100%;left:50%;transform:translate(-50%,-3px);white-space:nowrap;padding:3px 7px;border-radius:9px;background:rgba(255,255,255,.94);color:var(--ink);font:600 12px/1 Montserrat,Helvetica,Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.ringmark.on .edge{stroke:var(--acc);stroke-width:3.5}
 .explorer .legend{position:absolute;left:12px;bottom:28px;z-index:500;margin:0;background:var(--raised);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:6px 12px;max-width:calc(100% - 24px);min-height:0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;color:var(--mute);margin-top:10px;min-height:22px}
 .legend:empty{display:none}
-.grad{width:140px;height:8px;border-radius:4px;background:linear-gradient(90deg,#2fb4b6,#ffd166,#ff7a2f)}
+.grad{width:140px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--track),#ffd166,#ff7a2f)}
 .side{border-left:1px solid var(--line);overflow-y:auto;background:var(--bg);display:flex;flex-direction:column}
 .side .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));border-bottom:1px solid var(--line);flex:none}
 .kpi{padding:14px 16px;border-right:1px solid var(--line)}
@@ -176,7 +178,6 @@ tbody tr:hover td{background:color-mix(in srgb,var(--surface) 60%,transparent)}
 .form{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;margin-top:20px}
 @media(max-width:860px){.form{grid-template-columns:minmax(0,1fr)}}
 .form>div{border:1px solid var(--line);border-radius:var(--r);padding:20px}
-.logincard{display:grid;gap:12px;max-width:440px;border:1px solid var(--line);padding:20px;border-radius:var(--r);margin-top:16px}
 .checks{list-style:none;padding:0;margin:10px 0}
 .checks li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:6px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .checks li:last-child{border-bottom:0}
@@ -214,16 +215,12 @@ tbody tr:hover td{background:color-mix(in srgb,var(--surface) 60%,transparent)}
 .flagform{border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin:16px 0;background:var(--surface)}
 .flagform[open]{padding-bottom:16px}
 .flagform[open]>summary{margin-bottom:8px}
-.vpick{border:1px solid var(--line2);border-radius:6px;display:flex;flex-wrap:wrap;gap:0 16px;font-weight:400}
-.vpick legend{font-weight:500;font-size:13px;color:var(--ink2)}
-.newkey{background:color-mix(in srgb,var(--ok) 10%,transparent);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);border-radius:var(--r);padding:12px;margin-top:10px}
-.newkey pre{background:var(--bg);user-select:all;white-space:pre-wrap;word-break:break-all}
 .stmark{background:none;border:0}
 .stm{position:relative;display:block;width:22px;height:22px}
-.stm i{position:absolute;inset:3px;background:#072b5d;border:2px solid #fff;transform:rotate(45deg);border-radius:3px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
-.stm.live::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid #2fb4b6;animation:ping 2.2s ease-out infinite}
+.stm i{position:absolute;inset:3px;background:var(--ink);border:2px solid #fff;transform:rotate(45deg);border-radius:3px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.stm.live::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--track);animation:ping 2.2s ease-out infinite}
 @keyframes ping{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.5);opacity:0}}
-.stm b{position:absolute;left:26px;top:0;white-space:nowrap;background:#fff;color:#072b5d;font:600 12px/22px Montserrat,sans-serif;padding:0 7px;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.25);font-variant-numeric:tabular-nums}
+.stm b{position:absolute;left:26px;top:0;white-space:nowrap;background:#fff;color:var(--ink);font:600 12px/22px Montserrat,sans-serif;padding:0 7px;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.25);font-variant-numeric:tabular-nums}
 
 /* ---------- fiches */
 .fhead{align-items:flex-start;margin:10px 0 6px;gap:16px}
@@ -296,26 +293,26 @@ details.about[open]>summary{margin-bottom:6px}
 .about .dpart p{margin:0;font-size:13.5px;line-height:1.5}
 /* lieux suivis */
 .sitemark{background:none;border:0}
-.sitem{display:inline-flex;align-items:center;gap:6px;transform:translate(0,0);white-space:nowrap;padding:3px 10px 3px 3px;border-radius:16px;background:#fff;border:2px solid #0b4f6c;box-shadow:0 1px 6px rgba(0,0,0,.25);font:600 12px/1 Montserrat,Helvetica,Arial,sans-serif;color:#0b4f6c;cursor:pointer}
+.sitem{display:inline-flex;align-items:center;gap:6px;transform:translate(0,0);white-space:nowrap;padding:3px 10px 3px 3px;border-radius:16px;background:#fff;border:2px solid var(--route);box-shadow:0 1px 6px rgba(0,0,0,.25);font:600 12px/1 Montserrat,Helvetica,Arial,sans-serif;color:var(--route);cursor:pointer}
 .sitem.ctr{transform:translate(-50%,-50%)}
-.sitem b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:#ff8a1f;color:#fff;font-size:12px}
+.sitem b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--point);color:#fff;font-size:12px}
 .sitem:hover{background:#eef6f8}
 .sitelabel{background:none;border:0}
-.sitelabel span{display:inline-block;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.85);font:600 11px/1.4 Montserrat,Helvetica,Arial,sans-serif;color:#0b4f6c;cursor:pointer}
-.sitem.on{border-color:#ffa83e;box-shadow:0 0 0 2px rgba(255,168,62,.35),0 1px 6px rgba(0,0,0,.25)}
-.sitelabel.on span{background:#fff;box-shadow:0 0 0 2px #ffa83e}
+.sitelabel span{display:inline-block;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.85);font:600 11px/1.4 Montserrat,Helvetica,Arial,sans-serif;color:var(--route);cursor:pointer}
+.sitem.on{border-color:var(--acc);box-shadow:0 0 0 2px rgba(255,168,62,.35),0 1px 6px rgba(0,0,0,.25)}
+.sitelabel.on span{background:#fff;box-shadow:0 0 0 2px var(--acc)}
 /* sorties d'un lieu : des cartes qui se voient cliquables */
 .visits{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:8px}
-.visits button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;border:1px solid var(--line);border-left:4px solid #ff8a1f;border-radius:8px;background:#fff;transition:background .15s,border-color .15s}
-.visits button:hover{background:#fff6ec;border-color:#ffa83e}
+.visits button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--point);border-radius:8px;background:#fff;transition:background .15s,border-color .15s}
+.visits button:hover{background:#fff6ec;border-color:var(--acc)}
 .visits button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .visits b{display:block;font-weight:600;font-size:14px;color:var(--brand)}
 .visits .note{display:block;margin:2px 0 0}
-.visits .go{flex:none;font-size:12px;font-weight:600;color:#d96b00;white-space:nowrap}
-.sitem.zone{font-size:13px;padding:4px 12px 4px 4px;border-color:#072b5d;color:#072b5d}
-.sitem.zone b{background:#072b5d;min-width:26px;height:26px;border-radius:13px}
-.sitem.zone.on{border-color:#ffa83e}
-.sitem.zone.on b{background:#ff8a1f}
+.visits .go{flex:none;font-size:12px;font-weight:600;color:var(--sel);white-space:nowrap}
+.sitem.zone{font-size:13px;padding:4px 12px 4px 4px;border-color:var(--ink);color:var(--ink)}
+.sitem.zone b{background:var(--ink);min-width:26px;height:26px;border-radius:13px}
+.sitem.zone.on{border-color:var(--acc)}
+.sitem.zone.on b{background:var(--point)}
 /* échantillons */
 table.samp{font-size:13px;margin:4px 0 6px}
 table.samp td{padding:5px 8px}

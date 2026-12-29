@@ -30,6 +30,8 @@ async function renderPending() {
 }
 
 function recompute() {
+  const f = S.file, ko = f && n0(f.size / 1024);
+  $('#filenote').textContent = f ? L(`${f.name} loaded (${ko} kB).`, `${f.name} chargé (${ko} ko).`) : '';
   const m = meta();
   if (!S.text.trim() && !m.name) {
     S.table = null; S.checks = [];
@@ -67,7 +69,7 @@ function recompute() {
 
 function clearForm() {
   FIELDS.forEach(id => { if (!['f-kind', 'f-lic'].includes(id)) $('#' + id).value = ''; });
-  $('#f-file').value = ''; S.text = ''; S.file = null; $('#filenote').textContent = '';
+  $('#f-file').value = ''; S.text = ''; S.file = null;
   $('#howto').hidden = true;
   recompute();
 }

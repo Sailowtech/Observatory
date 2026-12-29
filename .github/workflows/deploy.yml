@@ -39,6 +39,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # Le numéro de version est ajouté à l'adresse des scripts et du style (style.css?v=1a2b3c4) :
+      # après une mise à jour, les visiteurs ne gardent pas d'ancien fichier. Rien à changer à la main.
+      - name: Numéroter les fichiers
+        run: |
+          sed -i -E "s#(src|href)=\"((js|css)/[^\"?]+)\"#\1=\"\2?v=${GITHUB_SHA::7}\"#" index.html
+          if grep -nE '="(js|css)/[^"?]+"' index.html; then echo "Fichiers sans numéro (ci-dessus)"; exit 1; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

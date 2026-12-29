@@ -326,5 +326,5 @@ function bucketize(arr, bucket_s) {
     .map(([k, s]) => ({ time: iso(k), value: s.sum / s.n, vmin: s.min, vmax: s.max, n: s.n, quality_flag: 1,
       qc_reason: null }));
 }
-  Object.assign(Obs, { canonUnit, parseDelimited, parseTime, readTable, zoneOf, runChecks, bucketize });
+  Object.assign(Obs, { parseDelimited, parseTime, readTable, zoneOf, runChecks, bucketize });
 })();
