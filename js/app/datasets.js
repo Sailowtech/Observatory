@@ -1,9 +1,10 @@
 // Fiches (une adresse par jeu de données), page Campagnes, téléchargement et citation.
 (function () {
 const {
-  L, createMap, CONFIG, line, point, repoUrl, issueUrl, fDate, toast, $, TXT, esc, badge, n0, checksHTML, fDT,
-  n2, descHtml, descShort, fail, startOf, permSt, S, camp, isLive, liveBadge, ficheHash, stOf, posOf, rows,
-  varsOf, dataBase, ficheUrl, nOf, pub, renderPanel, calTxt, depsHTML
+  L, createMap, CONFIG, line, point, repoUrl, issueUrl, fDate, toast, $, TXT, esc, badge, n0, checksHTML,
+  fDT, n2, descHtml, descShort, fail, startOf, permSt, S, camp, isLive, liveBadge, ficheHash, stOf, posOf,
+  rows, varsOf, dataBase, ficheUrl, nOf, pub, renderPanel, calTxt, depsHTML, calibLine, csvCell, saveCsv,
+  newestFirst, periodButtons, setTitle
 } = Obs;
 
 function parseFiche() {
@@ -24,7 +25,7 @@ async function renderFiche() {
   const f = parseFiche(), root = $('#v-fiche');
   if (!f || f.missing) {
     S.ficheKey = null; S.fmap = null; S.sel = null;
-    document.title = 'Sailowtech Observatory';
+    setTitle();
     root.innerHTML = `<p class="crumb"><a href="#carte">${L('Map',
       'Carte')}</a> / ${L('Details',
         'Fiche')}</p><h2>${L('Dataset not found',
@@ -65,7 +66,7 @@ async function renderFiche() {
       lon: stOf(c.id)[0]?.lon }
         : { sid: st.id, kind: 'station', lat: posOf(st)?.[0] ?? null, lon: posOf(st)?.[1] ?? null };
     S.fmap.select(S.sel);
-    document.title = `${t.name} – Sailowtech Observatory`;
+    setTitle(t.name);
   }
   root.querySelectorAll('[data-tab]').forEach(a => a.setAttribute('aria-selected', a.dataset.tab === tab));
   $('#ft-graphique').hidden = tab !== 'graphique';
@@ -165,10 +166,7 @@ df = df[df.quality_flag == 1]</pre></div></div>`;
       <h3 class="h4">${L('CSV file',
         'Fichier CSV')}</h3><p>${L('Raw measurements of every variable, with quality flag, instrument and calibration date.',
           'Mesures brutes de toutes les variables, avec drapeau qualité, instrument et date d’étalonnage.')}</p>
-      <div class="seg" role="group" aria-label="${L('Period',
-        'Période')}">${Object.entries(TXT.PERIODS)
-          .map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`)
-          .join('')}</div>
+      ${periodButtons()}
       <div class="row" style="margin-top:8px"><button class="pri" data-sdl="${esc(f.st.id)}">${L('Download CSV',
         'Télécharger le CSV')}</button></div>
       <p class="note">Licence ${esc(f.st.license)}.</p></div>
@@ -300,10 +298,7 @@ function tabInfo(f) {
         <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number
           ? ` (${esc(c.serial_number)})`
           : ''}</b></div>
-        <div><span>${L('Calibration',
-          'Étalonnage')}</span><b>${c.calibration_date
-            ? fDate(c.calibration_date + 'T12:00:00Z')
-            : L('not given', 'non indiqué')}</b></div>
+        ${calibLine(c)}
         <div><span>Licence</span><b>${esc(c.license)}</b></div>
       </div>
       ${c.description ? `<div class="about">${descHtml(c.description)}</div>` : ''}
@@ -354,7 +349,7 @@ function renderCampaigns() {
   const q = $('#q').value.trim().toLowerCase();
   const list = pub()
     .filter(c => [c.name, c.organization, c.instrument, c.description].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''));
+    .sort(newestFirst);
   $('#camps').innerHTML = list.map(c => `<tr>
     <td><b>${esc(c.name)}</b>${c.description
       ? `<br><span class="note">${esc(descShort(c.description))}</span>`
@@ -375,18 +370,12 @@ async function download(cid) {
   const c = camp(cid);
   try {
     const R = await rows(cid);
-    const q = s => /[",\n]/.test(s ?? '') ? `"${String(s).replace(/"/g, '""')}"` : (s ?? '');
     const out = ['time_utc,lat,lon,depth_m,variable,value,unit,quality_flag,instrument_id'];
     R.forEach(r => out.push([new Date(r.time).toISOString(), r.lat, r.lon, r.depth_m ?? '', r.variable, r.value,
-      S.cat[r.variable]?.unit ?? '', r.quality_flag, q(r.instrument_id)]
+      S.cat[r.variable]?.unit ?? '', r.quality_flag, csvCell(r.instrument_id)]
       .join(',')));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/csv;charset=utf-8' }));
-    a.download = c.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')
-      .toLowerCase()
-      + '.csv';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    saveCsv(c.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '')
+      .toLowerCase(), out);
   } catch (e) { fail(e, L('Download failed', 'Téléchargement impossible')); }
 }
 

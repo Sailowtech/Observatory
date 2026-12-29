@@ -60,10 +60,6 @@ function toast(t) {
 
 const fail = (e, where) => { console.error(e); toast(`${where}${L(": ", " : ")}${e.message || e}`); };
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
-// Groupes de plancton (campaign.json, groups) : nom anglais
-const GROUP_EN = { 'Diatomées': 'Diatoms', 'Chrysophycées': 'Golden algae', 'Dinoflagellés': 'Dinoflagellates',
-  'Algues vertes': 'Green algae', 'Zooplancton': 'Zooplankton' };
-const groupName = g => g ? (Obs.lang() === 'en' ? GROUP_EN[g] || g : g) : '';
 // Description d'une campagne : paragraphes séparés par une ligne vide ; « Titre : texte » donne une partie titrée.
 function descParts(t) {
   return String(t || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => {
@@ -84,8 +80,23 @@ const descShort = t => {
   return b.length > 180 ? b.slice(0, 177).replace(/\s+\S*$/, '') + '…' : b;
 };
 
+const calibLine = c => `<div><span>${L('Calibration', 'Étalonnage')}</span><b>${c.calibration_date
+  ? fDate(c.calibration_date + 'T12:00:00Z')
+  : L('not given', 'non indiqué')}</b></div>`;
+
+// Fichier CSV proposé au téléchargement
+const csvCell = s => /[",\n]/.test(s ?? '') ? `"${String(s).replace(/"/g, '""')}"` : (s ?? '');
+function saveCsv(name, lines) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = name + '.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 Object.assign(Obs, {
-  $, key, n0, esc, fail, fDate, n1, n2, pl, fDT, descHtml, badge, groupName, cap, n2s, fAgo, toast, checksHTML,
+  calibLine, csvCell, saveCsv,
+  $, key, n0, esc, fail, fDate, n1, n2, pl, fDT, descHtml, badge, cap, n2s, fAgo, toast, checksHTML,
   descShort, texts, TXT
 });
 })();

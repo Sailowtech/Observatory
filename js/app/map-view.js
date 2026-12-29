@@ -1,9 +1,9 @@
 // Page Carte : en-tête, filtres, points et étiquettes, sélection.
 (function () {
 const {
-  L, line, point, zoneName, $, n0, esc, key, n1, n2, S, pub, nOf, isLive, startOf, SITE_ZOOM, inSpan, stOf,
-  AT_SITE, siteOf, zoneAt, LAKE_ZOOM, ZONE_PX, SECTOR_ZOOM, sectorAt, siteById, GROUP_ZOOM, posOf, latestOf,
-  posAtSite, camp, permSt, renderPlanktonMap, setMode
+  L, line, point, localName, $, n0, esc, key, n1, n2, S, pub, nOf, isLive, SITE_ZOOM, inSpan, stOf, AT_SITE,
+  siteOf, zoneAt, LAKE_ZOOM, ZONE_PX, SECTOR_ZOOM, sectorAt, siteById, GROUP_ZOOM, posOf, latestOf,
+  posAtSite, camp, permSt, renderPlanktonMap, setMode, newestFirst
 } = Obs;
 
 function renderHeader() {
@@ -20,7 +20,7 @@ function renderCampSelect() {
   const f = $('#f-camp'), cur = f.value;
   f.innerHTML = `<option value="all">${L('Overview', 'Vue d’ensemble')}</option>`
     + pub().filter(c => S.mode === 'all' || c.kind === S.mode)
-      .sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || ''))
+      .sort(newestFirst)
     .map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   f.value = [...f.options].some(o => o.value === cur) ? cur : 'all';
 }
@@ -142,7 +142,7 @@ function renderMap(fit) {
     ? { lat: def.label[1], lon: def.label[0], centred: true }
     : { lat: g.lat, lon: g.lon };
   let zoneLabels = [...byZone]
-    .map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: zoneName(z), ...at(S.zones.find(x => x.name === z), g),
+    .map(([z, g]) => ({ id: 'zone:' + z, zone: z, name: localName(z), ...at(S.zones.find(x => x.name === z), g),
       grouped: true, count: g.items.length, hot: z === zoneOn }));
   // Vue la plus large : les lacs d'un même groupe n'ont plus qu'une étiquette, posée sur celui qui a le plus de mesures
   if (S.map.zoom() < GROUP_ZOOM) {
@@ -152,14 +152,14 @@ function renderMap(fit) {
       if (l.length < 2) continue;
       const main = l.reduce((a, b) => b.count > a.count ? b : a);
       zoneLabels = [...zoneLabels.filter(x => !l.includes(x)),
-        { ...main, id: 'group:' + name, zone: null, zones: l.map(x => x.zone), name: zoneName(name),
+        { ...main, id: 'group:' + name, zone: null, zones: l.map(x => x.zone), name: localName(name),
           count: l.reduce((a, x) => a + x.count, 0), hot: l.some(x => x.hot) }];
     }
   }
   S.map.setSites([
     ...zoneLabels,
     ...[...bySector]
-      .map(([k, g]) => ({ id: 'sector:' + k, sector: k, name: zoneName(k), ...at(S.sectors.find(x => x.name === k), g),
+      .map(([k, g]) => ({ id: 'sector:' + k, sector: k, name: localName(k), ...at(S.sectors.find(x => x.name === k), g),
         grouped: true, count: g.items.length, hot: k === sectorOn })),
     ...[...bySite].filter(([id]) => !inLabel(siteById(id))).map(([id, l]) => {
       const s = siteById(id);

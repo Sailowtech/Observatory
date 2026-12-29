@@ -231,7 +231,7 @@ function runChecks(table, meta, catalogue, zones) {
   const pos = new Map();
   rows.forEach(r => { if (!isNaN(r.lat) && !isNaN(r.lon)) pos.set(r.lat.toFixed(5) + ',' + r.lon.toFixed(5), r); });
   const out = [...pos.values()].filter(r => !zoneOf(r.lon, r.lat, zones));
-  const zn = Obs.zoneName || (z => z);
+  const zn = Obs.localName || (z => z);
   if (out.length)
     add('warn', L(`${out.length} position(s) outside the known areas (${out.slice(0, 2).map(r => r.lat + ', ' + r.lon)
       .join('; ')}): a typo?`,

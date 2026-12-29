@@ -13,6 +13,12 @@ const meta = () => ({
     description: $('#f-desc').value.trim() || null
 });
 
+// Choix proposés : settings.json du dépôt de données
+function fillChoices(settings) {
+  for (const id of ['#f-lic', '#p-lic'])
+    $(id).innerHTML = settings.licenses.map(l => `<option>${esc(l)}</option>`).join('');
+  $('#p-proj').defaultValue = settings.ecotaxa_project;
+}
 function renderContrib() { recompute(); loadPick(); renderPending(); }
 async function renderPending() {
   const el = $('#pending'),
@@ -347,7 +353,7 @@ async function pcheck() {
 
 function pclear() {
   PFIELDS.forEach(id => { if (id !== 'p-lic') $('#' + id).value = ''; });
-  $('#p-proj').value = '16120'; $('#p-pick').value = '';
+  $('#p-proj').value = $('#p-proj').defaultValue; $('#p-pick').value = '';
   $('#p-howto').hidden = true; loadPick();
 }
 
@@ -377,7 +383,7 @@ function showCtab() {
 }
 
 Object.assign(Obs, {
-  showCtab, renderContrib, FIELDS, recompute, clearForm, send, PFIELDS, pcheckSoon, pcheck, loadPick, pclear,
+  fillChoices, showCtab, renderContrib, FIELDS, recompute, clearForm, send, PFIELDS, pcheckSoon, pcheck, loadPick, pclear,
   psend
 });
 })();

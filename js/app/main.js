@@ -6,7 +6,8 @@ const {
   renderMap, renderCampSelect, renderSpanSelect, openCampaign, visible, pickProfile, openStation, select,
   renderPanel, renderStationsPage, downloadStation, applyFlag, zoomRange, renderSitePage, renderSiteChart,
   renderFiche, renderCampaigns, reportUrl, parseFiche, targetOf, citeStation, download, cite, showCtab,
-  renderContrib, FIELDS, recompute, clearForm, send, PFIELDS, pcheckSoon, pcheck, loadPick, pclear, psend
+  renderContrib, FIELDS, recompute, clearForm, send, PFIELDS, pcheckSoon, pcheck, loadPick, pclear, psend,
+  setTitle
 } = Obs;
 
 // ---- pages fixes
@@ -53,8 +54,6 @@ df = pd.read_csv("${b}campaigns/" + c["id"] + "/data.csv")`;
 
 // ---- navigation
 const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'apropos', 'fiche', 'lieu'];
-const TITLE = document.title;
-
 // Retour d'une fiche : son jeu de données reste sélectionné si la carte le montre, sinon rien ne l'est
 function backToMap() {
   S.mapStale = false;
@@ -80,12 +79,12 @@ function route() {
   // ménage de la page quittée, quelle que soit la suivante
   if (was === 'lieu' && v !== 'lieu') {
     $('#v-lieu').innerHTML = ''; S.siteKey = null; S.lmap = null;
-    document.title = TITLE;
+    setTitle();
   }
   if (was === 'fiche' && v !== 'fiche') {
     $('#v-fiche').innerHTML = ''; S.ficheKey = null; S.fmap = null; S.mapStale = true;
     S.panelTok++;                                      // un graphique encore en chargement n'a plus où s'afficher
-    document.title = TITLE;
+    setTitle();
   }
   if (v === 'lieu') {
     if (was !== 'lieu') window.scrollTo(0, 0);
@@ -118,6 +117,7 @@ async function reload() {
   [S.camps, S.stations, S.perm, S.latest, S.sites,
     S.sectors] = await Promise.all([S.be.campaigns(), S.be.stations(), S.be.permStations(), S.be.latest(),
       S.be.sites ? S.be.sites() : [], S.be.sectors ? S.be.sectors() : []]);
+  Obs.learnNames([...Object.values(S.cat), ...S.zones, ...S.sectors]);
   renderAll();
 }
 
@@ -242,6 +242,7 @@ async function boot() {
     $('#demo').hidden = S.be.mode !== 'demo';
     document.body.classList.toggle('has-demo', S.be.mode === 'demo');
     S.map = createMap($('#map'), CONFIG, select, () => renderMap(false));
+    Obs.fillChoices(await S.be.settings());
     wire();
     await reload();
     route();

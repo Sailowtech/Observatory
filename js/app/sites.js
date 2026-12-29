@@ -2,8 +2,8 @@
 (function () {
 const {
   L, createMap, CONFIG, point, esc, pl, TXT, fDate, $, n2, n0, fDT, n1, siteById, S, siteVisits, panelEl,
-  ptsTxt, ficheHash, rows, siteOf, distM, castsOf, profileBins, fewChecked, sortingText, FEW_WHY, composition,
-  openCampaign
+  ptsTxt, ficheHash, rows, siteOf, distM, castsOf, profileBins, fewChecked, sortingText, FEW_WHY,
+  composition, openCampaign, setTitle
 } = Obs;
 
 function renderSitePanel() {
@@ -28,7 +28,7 @@ async function renderSitePage() {
   const id = decodeURIComponent(location.hash.slice(1).split('/')[1] || ''), s = siteById(id), root = $('#v-lieu');
   if (!s) {
     S.siteKey = null;
-    document.title = 'Sailowtech Observatory';
+    setTitle();
     root.innerHTML = `<p class="crumb"><a href="#carte">${L('Map',
       'Carte')}</a> / ${L('Site', 'Lieu')}</p><h2>${L('Site not found', 'Lieu introuvable')}</h2>`;
     return;
@@ -71,7 +71,7 @@ async function renderSitePage() {
           'Carte')}</button><a class="btn" href="${ficheHash({ kind: 'campaign', id: p.c.id })}">${L('Details',
             'Fiche')}</a></div></td></tr>`)
           .join('')}</tbody></table></div>`;
-    document.title = `${s.name} – Sailowtech Observatory`;
+    setTitle(s.name);
     S.lmap = createMap($('#lmap'), CONFIG, x => { if (x.cid) openCampaign(x.cid, x); });
     S.lmap.setData({ points: all.map(p => point(p.lon, p.lat, { cid: p.c.id, kind: p.c.kind, lat: p.lat, lon: p.lon })),
       lines: [] });

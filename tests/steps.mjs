@@ -67,6 +67,8 @@ export const STEPS = [
   }],
   ['contribuer, plancton', async () => {
     location.hash = 'contribuer/plancton'; await T.wait(1500);
+    if (!document.querySelector('#p-proj').value || !document.querySelector('#p-lic').value || !document.querySelector('#f-lic').value)
+      throw new Error('projet EcoTaxa ou licences non proposés (settings.json du dépôt de données)');
     T.set('#p-name', 'Essai'); await T.wait(900);
     document.querySelector('#p-clear').click(); await T.wait(1200);
   }],
@@ -80,6 +82,22 @@ export const STEPS = [
   ['lieux', async () => {
     const r = await Obs.createBackend(), sites = r.sites ? await r.sites() : [];
     return sites.map(s => [s.id, 'lieu/' + s.id]);
+  }],
+  ['téléchargements', async () => {
+    const files = [], make = URL.createObjectURL, wait = async (sel, head) => {
+      const b = document.querySelector(sel); if (!b) return;
+      b.click();
+      for (let i = 0; i < 100 && !files.length; i++) await T.wait(100);
+      const text = files.length ? await files.pop().text() : '';
+      if (!text.startsWith(head) || text.split('\n').length < 2) throw new Error('fichier CSV vide ou absent : ' + sel);
+    };
+    URL.createObjectURL = b => { files.push(b); return make.call(URL, b); };
+    try {
+      location.hash = 'campagnes'; await T.wait(200);
+      await wait('#v-campagnes [data-dl]', 'time_utc,lat,lon');
+      const st = Obs.S.perm[0];
+      if (st) { location.hash = `fiche/station/${st.slug}/telecharger`; await T.wait(400); await wait('#v-fiche [data-sdl]', 'time_utc,variable'); }
+    } finally { URL.createObjectURL = make; }
   }],
   // Rien ne doit rester de la page précédente
   ['restes entre deux pages', async () => {

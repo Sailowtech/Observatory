@@ -1,8 +1,8 @@
 // Plancton : couleurs des taxons, composition des échantillons, mode Plancton de la carte, panneau d’un échantillon.
 (function () {
 const {
-  L, zoneName, $, n0, fail, fDate, esc, key, groupName, cap, TXT, badge, fDT, n1, n2, n2s, S, pub, rows,
-  zoneAt, LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM
+  L, localName, $, n0, fail, fDate, esc, key, cap, TXT, badge, fDT, n1, n2, n2s, S, pub, rows, zoneAt,
+  LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM
 } = Obs;
 
 // Échantillon de plancton trop peu trié pour que ses proportions soient fiables
@@ -122,14 +122,14 @@ async function renderPlanktonMap(fit) {
   map.setRings(ringGroups(list).map(o => {
     const many = o.l.length > 1, vals = meanVals(o.l), sh = mainShares(vals), one = o.l[0];
     const head = many
-      ? `${o.name ? zoneName(o.name) + L(': ', ' : ') : ''}${L(`mean of ${o.l.length} samples`,
+      ? `${o.name ? localName(o.name) + L(': ', ' : ') : ''}${L(`mean of ${o.l.length} samples`,
         `moyenne de ${o.l.length} échantillons`)}`
       : `${one.id}, ${fDate(one.t)}`;
     const partial = o.l.some(s => s.partial);
     const text = tx
       ? `${taxonLabel(tx)} ${pct(vals[tx] || 0)}`
       : inOrder(sh).map(k => `${taxonLabel(k)} ${pct(sh[k])}`).join(', ');
-    const name = many ? (o.tag ? esc(zoneName(o.tag)) : '') : map.zoom() >= SITE_ZOOM ? esc(one.id) : '';
+    const name = many ? (o.tag ? esc(localName(o.tag)) : '') : map.zoom() >= SITE_ZOOM ? esc(one.id) : '';
     return {
       lat: o.lat, lon: o.lon, group: many, count: o.l.length, partial,
       ...(tx ? { size: { share: vals[tx] || 0,
@@ -161,11 +161,11 @@ function renderTaxa() {
   f.value = S.taxon;
 }
 
+const NO_SAMPLE = () => L('No plankton sample in this period.', 'Aucun échantillon de plancton dans cette période.');
 function planktonLegend(list) {
   const el = $('#legend');
   if (!list.length) {
-    el.innerHTML = `<span>${L('No plankton sample in this period.',
-      'Aucun échantillon de plancton dans cette période.')}</span>`;
+    el.innerHTML = `<span>${NO_SAMPLE()}</span>`;
     return;
   }
   const seen = new Set(list.flatMap(s => Object.keys(mainShares(s.vals))));
@@ -201,12 +201,11 @@ async function renderLakesPanel(p, tok) {
       'Moyenne des échantillons de chaque lac (nombre entre parenthèses), parmi les organismes vérifiés par une personne. Ce sont des parts, pas des quantités.')}</p>
     <p class="few">${L('<b>To compare with care:</b> the nets, the seasons and the progress of the sorting are not the same from one lake to another.',
       '<b>À comparer avec prudence :</b> les filets, les saisons et l’avancement du tri ne sont pas les mêmes d’un lac à l’autre.')}</p>`
-    : `<p class="note">${L('No plankton sample in this period.',
-      'Aucun échantillon de plancton dans cette période.')}</p>`}`;
+    : `<p class="note">${NO_SAMPLE()}</p>`}`;
   if (by.size)
     composition($('#zcomp'),
       [...by].sort((a, b) => b[1].length - a[1].length)
-        .map(([k, l]) => ({ name: `${zoneName(k)} (${l.length})`, vals: meanVals(l) })));
+        .map(([k, l]) => ({ name: `${localName(k)} (${l.length})`, vals: meanVals(l) })));
 }
 
 // Vignettes EcoTaxa : quelques images vérifiées par taxon, servies par EcoTaxa
@@ -252,7 +251,7 @@ function renderSamplePanel(c, R, p) {
     found = mine.filter(x => x.r).sort((a, b) => b.r.value - a.r.value), nd = mine.filter(x => !x.r);
   const dup = list.filter(s => s !== cur && s.time_utc === cur.time_utc && key(s.lat, s.lon) === key(cur.lat, cur.lon));
   const site = siteOf(cur.lat, cur.lon);
-  const img = c.kind === 'plankton' || c.method === 'imaging', grp = v => groupName(c.groups?.[v]);
+  const img = c.kind === 'plankton' || c.method === 'imaging', grp = v => localName(c.groups?.[v]) || '';
   p.innerHTML = `<h2>${esc(c.name)}</h2>
     <p>${L(`${c.matrix
       ? cap(TXT.MATRIX[c.matrix] || esc(c.matrix)) + ' samples'

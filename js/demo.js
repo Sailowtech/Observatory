@@ -9,7 +9,7 @@ const SITES = [
 ];
 const ZONES = [
   {
-    name: 'Léman',
+    name: 'Léman', name_en: 'Lake Geneva',
     polygon: [[6.148,46.207],[6.152,46.225],[6.165,46.255],[6.170,46.285],[6.195,46.315],[6.225,46.350],[6.240,46.378],
       [6.268,46.398],[6.300,46.415],[6.338,46.455],[6.380,46.462],[6.430,46.468],[6.470,46.478],[6.500,46.502],
       [6.540,46.510],[6.580,46.515],[6.630,46.505],[6.680,46.498],[6.720,46.488],[6.780,46.475],[6.840,46.460],
@@ -20,7 +20,7 @@ const ZONES = [
     margin_km: 1   // tolérance autour du contour (approximatif) : stations sur la rive
   },
   {
-    name: 'Atlantique Nord',   // contour grossier : expéditions en mer (Atlantea)
+    name: 'Atlantique Nord', name_en: 'North Atlantic',   // contour grossier : expéditions en mer (Atlantea)
     polygon: [[-1,50.5],[-2,49],[-4,47.5],[-1.5,46.5],[-1.5,43.5],[-8.5,43.8],[-9.5,42],[-9,38.5],[-9.5,37],[-6.5,36.5],
       [-6,35.5],[-10,30],[-16,22],[-17.5,14.5],[-15,10],[-10,5],[-50,5],[-60,10],[-62,10.5],[-66,10.5],[-72,11.5],
       [-77,9],[-84,10],[-87,15],[-87,21.5],[-81,25],[-80,31],[-76,35],[-74,40],[-70,41.5],[-66,44],[-61,45],[-60,47],
@@ -30,29 +30,22 @@ const ZONES = [
   }
 ];
 const CATALOGUE = [
-  ['temperature', 'Température de l’eau', '°C', -2, 35, 'water'],
-  ['oxygen', 'Oxygène dissous', 'µmol/L', 0, 600, 'water'],
-  ['conductivity', 'Conductivité', 'µS/cm', 0, 60000, 'water'],
-  ['salinity', 'Salinité', 'PSU', 0, 42, 'water'],
-  ['tds', 'Solides dissous (TDS)', 'ppm', 0, 40000, 'water'],
-  ['chlorophyll', 'Chlorophylle a', 'µg/L', 0, 500, 'water'],
-  ['co2', 'CO2', 'ppm', 250, 3000, 'air'],
-  ['air_temperature', 'Température de l’air', '°C', -40, 50, 'air'],
-  ['wind_speed', 'Vent', 'm/s', 0, 60, 'air'],
-  ['air_pressure', 'Pression', 'hPa', 850, 1090, 'air'],
-  ['humidity', 'Humidité', '%', 0, 100, 'air']
-].map(([name, label, unit, min_value, max_value, medium]) => ({ name, label, unit, min_value, max_value, medium,
+  ['temperature', 'Température de l’eau', 'Water temperature', '°C', -2, 35, 'water'],
+  ['oxygen', 'Oxygène dissous', 'Dissolved oxygen', 'µmol/L', 0, 600, 'water'],
+  ['conductivity', 'Conductivité', 'Conductivity', 'µS/cm', 0, 60000, 'water'],
+  ['salinity', 'Salinité', 'Salinity', 'PSU', 0, 42, 'water'],
+  ['tds', 'Solides dissous (TDS)', 'Total dissolved solids (TDS)', 'ppm', 0, 40000, 'water'],
+  ['chlorophyll', 'Chlorophylle a', 'Chlorophyll a', 'µg/L', 0, 500, 'water'],
+  ['co2', 'CO2', 'CO2', 'ppm', 250, 3000, 'air'],
+  ['air_temperature', 'Température de l’air', 'Air temperature', '°C', -40, 50, 'air'],
+  ['wind_speed', 'Vent', 'Wind', 'm/s', 0, 60, 'air'],
+  ['air_pressure', 'Pression', 'Pressure', 'hPa', 850, 1090, 'air'],
+  ['humidity', 'Humidité', 'Humidity', '%', 0, 100, 'air']
+].map(([name, label, label_en, unit, min_value, max_value, medium]) => ({ name, label, label_en, unit, min_value, max_value, medium,
   max_step: { temperature: 3, oxygen: 100, conductivity: 200, salinity: 2, tds: 200, chlorophyll: 50, co2: 200,
     air_temperature: 6, wind_speed: 25, air_pressure: 4, humidity: 30 }[name] }));
 
-let seed = 7;
-const R = () => {
-  seed |= 0;
-  seed = seed + 0x6D2B79F5 | 0;
-  let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-  return ((t ^ t >>> 14) >>> 0) / 4294967296;
-};
+const R = Obs.demoRandom(7);
 const nz = a => (R() - .5) * 2 * a;
 const iso = t => new Date(t).toISOString();
 
@@ -156,6 +149,7 @@ function demoBackend() {
   const pub = C.filter(c => c.status === 'validated');
   return {
     mode: 'demo',
+    async settings() { return { ecotaxa_project: 16120, licenses: ['CC BY 4.0', 'CC0 1.0'] }; },
     async catalogue() { return CATALOGUE; },
     async zones() { return ZONES; },
     async sites() { return SITES; },

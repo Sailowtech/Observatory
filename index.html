@@ -125,7 +125,7 @@
           <label>Instrument *<input type="text" id="f-instr" placeholder="CTD Sailowtech #1"></label>
           <label><span data-fr="Numéro de série">Serial number</span><input type="text" id="f-serial"></label>
           <label><span data-fr="Dernier étalonnage *">Last calibration *</span><input type="date" id="f-calib"></label>
-          <label><span data-fr="Licence">Licence</span><select id="f-lic"><option>CC BY 4.0</option><option>CC0 1.0</option></select></label>
+          <label><span data-fr="Licence">Licence</span><select id="f-lic"></select></label>
           <label class="full"><span data-fr="Description, conditions de mesure">Description, measurement conditions</span><input type="text" id="f-desc"></label>
           <label class="full"><span data-fr="Fichier CSV">CSV file</span><input type="file" id="f-file" accept=".csv,.txt,text/csv"></label>
           <details class="full"><summary data-fr="Position ou profondeur absentes du fichier">Position or depth missing from the file</summary>
@@ -159,11 +159,11 @@
       <div class="fields">
         <label class="full"><span data-fr="Nom de la sortie *">Outing name *</span><input type="text" id="p-name" placeholder="Lake Geneva, March 2027 – plankton off Lausanne" data-fr-placeholder="Léman, mars 2027 – plancton au large de Lausanne"></label>
         <label><span data-fr="Organisation *">Organisation *</span><input type="text" id="p-org"></label>
-        <label><span data-fr="Projet EcoTaxa (n°) *">EcoTaxa project (no.) *</span><input type="text" id="p-proj" inputmode="numeric" value="16120"></label>
+        <label><span data-fr="Projet EcoTaxa (n°) *">EcoTaxa project (no.) *</span><input type="text" id="p-proj" inputmode="numeric"></label>
         <label class="full"><span data-fr="Échantillons sur EcoTaxa *">Samples on EcoTaxa *</span><select id="p-pick"></select>
           <span class="note" data-fr="Les échantillons de ce projet qui ne sont pas encore sur l’Observatory, regroupés par début de nom.">The samples of this project that are not on the Observatory yet, grouped by the start of their name.</span></label>
         <label><span data-fr="Nom court (facultatif)">Short name (optional)</span><input type="text" id="p-label" placeholder="Bret"><span class="note" data-fr="Affiché devant le numéro : Bret 1, Bret 2…">Shown before the number: Bret 1, Bret 2…</span></label>
-        <label><span data-fr="Licence">Licence</span><select id="p-lic"><option>CC BY 4.0</option><option>CC0 1.0</option></select></label>
+        <label><span data-fr="Licence">Licence</span><select id="p-lic"></select></label>
         <label class="full"><span data-fr="Description *">Description *</span><textarea id="p-desc" rows="3" placeholder="Place, boat, net (diameter, mesh), length of the tows, weather, who was there." data-fr-placeholder="Lieu, bateau, filet (diamètre, maille), durée des traits, météo, qui était là."></textarea></label>
       </div>
       <div class="row" style="margin-top:12px"><button id="p-clear" type="button" data-fr="Vider le formulaire">Clear the form</button></div>

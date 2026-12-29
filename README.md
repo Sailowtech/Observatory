@@ -93,10 +93,11 @@ from a file loaded later, write `Obs.name()` inside a function.
 | To do | Where |
 |---|---|
 | Add or correct a campaign, a station, a site | data repository only; the site follows |
-| Add a lake | `zones.json` in the data repository, then its English name in `ZONE_EN` (`js/i18n.js`) |
-| Add a taxon | `TAXA`, `GROUP` and `LABEL` in `tools/import/plankton.py` and `variables.json` in the data repository, then its English name in `VAR_EN` (`js/i18n.js`) |
+| Add a lake | one line in `zones.json` (data repository), with its English name (`name_en`) |
+| Add a taxon | one line in `variables.json` (data repository): names, group and EcoTaxa class numbers |
 | Give a taxon its own colour | `MAIN_TAXA` in `js/app/plankton.js`, in the order of `GROUP_COLORS` (`js/charts.js`) |
-| Add a measured quantity | `variables.json` in the data repository, then `VAR_EN` |
+| Add a measured quantity | one line in `variables.json` (data repository), with its English name (`label_en`) |
+| Change our EcoTaxa project or the licences offered | `settings.json` in the data repository, then its two GitHub forms: its publication stops and says which line if one is forgotten |
 | Change a fixed text (About, Data…) | `index.html`, in both languages |
 | Add a page | a `<section id="v-name">` and a menu link in `index.html`, its name in `VIEWS` (`js/app/main.js`), and a step in `tests/` |
 
@@ -105,6 +106,10 @@ stylesheet, so visitors never keep an old file. The colours shared by the pages 
 top of `css/style.css`.
 
 `js/csv.js` must keep its name and place: the data repository's Actions read it.
+
+Copies kept on purpose: the demo mode has its own small catalogue (`js/demo.js`), to work without the data
+repository; the fields of the Contribute page match those of the GitHub forms; and the EcoTaxa checks exist twice,
+on the site to answer at once (`js/app/contribute.js`) and in the bot, which decides (`tools/import/plankton.py`).
 
 ### Testing
 
@@ -126,8 +131,8 @@ as it was: the *Actions* tab says which page and which step.
   the English text in the element and the French one in `data-fr`, `data-fr-placeholder`,
   `data-fr-aria-label`…
 - In the scripts: `L('English text', 'Texte français')`.
-- Quantity names come from the data repository's `variables.json` (in French); their English
-  names are in `js/i18n.js` (`VAR_EN`), as are the English names of the known zones (`ZONE_EN`).
+- Names of quantities, taxa and lakes: in the data repository, French and English side by side
+  (`variables.json`, `zones.json`, `sectors.json`).
 - The checks in `js/csv.js` follow the site's language; run by the data repository's bot, they
   stay in French, like the GitHub forms.
 

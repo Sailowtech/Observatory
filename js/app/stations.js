@@ -1,8 +1,9 @@
 // Stations en continu : panneau d’une station, page Stations, mise à l’écart d’une période, téléchargement.
 (function () {
 const {
-  L, stationChart, repoUrl, TXT, esc, fAgo, n1, n0, $, n2, fDT, fDate, toast, fail, panelEl, permSt, S, varsOf,
-  latestOf, isLive, lastTime, posOf, liveBadge, ficheHash, tilesLine
+  L, stationChart, repoUrl, TXT, esc, fAgo, n1, n0, $, n2, fDT, fDate, toast, fail, panelEl, permSt, S,
+  varsOf, latestOf, isLive, lastTime, posOf, liveBadge, ficheHash, tilesLine, csvCell, saveCsv,
+  periodButtons
 } = Obs;
 
 const flagN = (f, n) => TXT.FLAG[f] + (n > 1 ? L('', 's') : '');
@@ -51,10 +52,7 @@ async function renderStationPanel(tok) {
         : `<div class="seg" role="group" aria-label="Variable">${vars.map(v =>
           `<button data-sv="${esc(v)}" aria-pressed="${v === S.sv}">${esc(S.cat[v].label)}</button>`)
           .join('')}</div>`}
-    <div class="seg" role="group" aria-label="${L('Period',
-      'Période')}">${Object.entries(TXT.PERIODS)
-        .map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`)
-        .join('')}</div>
+    ${periodButtons()}
     <div id="pchart" class="chart"></div><p class="insight" id="insight"></p>`
       : `<p class="note">${L('No instrument declared in the station sheet.',
         'Aucun instrument déclaré dans la fiche de la station.')}</p>`}
@@ -246,21 +244,16 @@ async function downloadStation(sid) {
     t0 = new Date(Date.now() - span).toISOString();
   try {
     const out = ['time_utc,variable,value,unit,quality_flag,qc_reason,instrument,serial_number,calibration_date'];
-    const q = s => /[",\n]/.test(s ?? '') ? `"${String(s).replace(/"/g, '""')}"` : (s ?? '');
     for (const v of varsOf(st)) {
       for (const r of await S.be.series(sid, v, t0, t1, 0)) {
         const d = st.deployments.find(d => d.variables.includes(v) && d.started_at <= r.time
           && (!d.ended_at || d.ended_at > r.time));
-        out.push([new Date(r.time).toISOString(), v, r.value, S.cat[v].unit, r.quality_flag, q(r.qc_reason),
-          q(d?.instrument), q(d?.serial_number), d?.calibration_date || '']
+        out.push([new Date(r.time).toISOString(), v, r.value, S.cat[v].unit, r.quality_flag, csvCell(r.qc_reason),
+          csvCell(d?.instrument), csvCell(d?.serial_number), d?.calibration_date || '']
           .join(','));
       }
     }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/csv;charset=utf-8' }));
-    a.download = `${st.slug}_${S.period}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    saveCsv(`${st.slug}_${S.period}`, out);
   } catch (e) { fail(e, L('Download failed', 'Téléchargement impossible')); }
 }
 

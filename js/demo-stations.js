@@ -1,14 +1,15 @@
 // Mode démo, stations en continu : mêmes fonctions que les données publiées (data.js),
 // en mémoire. Une nouvelle mesure arrive toutes les 20 secondes.
 (function () {
-let seed = 11;
-const R = () => {
+// Suite de nombres au hasard, toujours la même pour un même départ (aussi utilisée par demo.js)
+const demoRandom = seed => () => {
   seed |= 0;
   seed = seed + 0x6D2B79F5 | 0;
   let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
   return ((t ^ t >>> 14) >>> 0) / 4294967296;
 };
+const R = demoRandom(11);
 const nz = a => (R() - .5) * 2 * a;
 const iso = t => new Date(t).toISOString();
 
@@ -131,5 +132,5 @@ function demoStations(CATALOGUE) {
     }
   };
 }
-Object.assign(Obs, { demoStations });
+Object.assign(Obs, { demoStations, demoRandom });
 })();

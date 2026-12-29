@@ -1,7 +1,7 @@
 // État du site (S) et accès aux données chargées : campagnes, stations, lieux, période choisie, zones de la carte.
 (function () {
 const {
-  zoneOf, L, $, key, esc, n1
+  zoneOf, L, $, key, esc, n1, TXT
 } = Obs;
 
 // Tout ce que les pages partagent
@@ -192,7 +192,17 @@ function siteVisits(id) {
 
 const ptsTxt = n => L(`${n} measurement point${n > 1 ? 's' : ''}`, `${n} point${n > 1 ? 's' : ''} de mesure`);
 
+const newestFirst = (a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || '');   // campagnes
+const periodButtons = () => `<div class="seg" role="group" aria-label="${L('Period', 'Période')}">${
+  Object.entries(TXT.PERIODS)
+    .map(([k, [l]]) => `<button data-period="${k}" aria-pressed="${k === S.period}">${l}</button>`)
+    .join('')}</div>`;
+// Titre de l'onglet du navigateur : le nom de la page ouverte, puis celui du site (écrit dans index.html)
+const SITE_NAME = document.title;
+const setTitle = page => { document.title = page ? `${page} – ${SITE_NAME}` : SITE_NAME; };
+
 Object.assign(Obs, {
+  newestFirst, periodButtons, setTitle,
   S, pub, nOf, isLive, startOf, rows, zoneAt, LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM,
   stOf, AT_SITE, ZONE_PX, siteById, GROUP_ZOOM, posOf, latestOf, posAtSite, camp, siteVisits, panelEl, ptsTxt,
   ficheHash, distM, castsOf, profileBins, permSt, liveBadge, tilesLine, curMap, varsOf, lastTime, dataBase,

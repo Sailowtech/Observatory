@@ -3,7 +3,7 @@
 const {
   L, profileChart, seriesChart, point, esc, descHtml, TXT, fDate, key, badge, fDT, n2, $, n0, S, ficheHash,
   panelEl, permSt, siteById, camp, pub, startOf, posOf, isLive, liveBadge, tilesLine, rows, castsOf, siteOf,
-  profileBins, curMap, renderLakesPanel, renderSamplePanel, legend
+  profileBins, curMap, renderLakesPanel, renderSamplePanel, legend, calibLine, newestFirst
 } = Obs;
 
 // Avertissement sous le graphique quand toutes les valeurs affichées sont marquées douteuses
@@ -32,7 +32,7 @@ async function renderPanel() {
   const c = S.sel && camp(S.sel.cid);
   if (!c && S.mode === 'plankton' && S.view !== 'fiche') return renderLakesPanel(p, tok);
   if (!c) {
-    const latest = pub().slice().sort((a, b) => (startOf(b.id) || '').localeCompare(startOf(a.id) || '')).slice(0, 6);
+    const latest = pub().slice().sort(newestFirst).slice(0, 6);
     const sts = S.perm.filter(s => posOf(s));
     p.innerHTML = `${sts.length
       ? `<h2>Stations</h2><ul class="latest">${sts.map(s =>
@@ -115,10 +115,7 @@ async function renderPanel() {
               ? L('; dotted: rebuilt from the ports of call', ' ; pointillés : reconstruite d’après les escales')
               : ''}</b></div>`
         : ''}
-      <div><span>${L('Calibration',
-        'Étalonnage')}</span><b>${c.calibration_date
-          ? fDate(c.calibration_date + 'T12:00:00Z')
-          : L('not given', 'non indiqué')}</b></div>
+      ${calibLine(c)}
     </div>
     ${nSt > 1 ? `<div class="pbar" role="group" aria-label="${L('Profile shown', 'Profil affiché')}">
       <button data-pstep="-1" aria-label="${L('Previous profile',

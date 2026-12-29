@@ -65,6 +65,7 @@ function githubBackend() {
       months.clear();
       return true;
     },
+    async settings() { return idx.settings; },
     async catalogue() { return idx.variables; },
     async zones() { return idx.zones; },
     async sites() { return idx.sites || []; },
