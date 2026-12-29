@@ -371,6 +371,8 @@ async function renderSitePage() {
 // Échantillon de plancton trop peu trié pour que ses proportions soient fiables
 const FEW_SHARE = 0.05, FEW_ORGANISMS = 100;
 const fewChecked = s => s.organisms_validated > 0 && (s.organisms_validated < FEW_ORGANISMS || (s.images_total > 0 && s.images_validated / s.images_total < FEW_SHARE));
+// Tri inachevé qui fausse les proportions : texte écrit à la main dans campaign.json (ecotaxa.fixes)
+const sortingText = s => s.sorting ? `<b>${L('Sorting in progress', 'Tri en cours')}</b>${L(': ', ' : ')}${esc(L(s.sorting.en || s.sorting.fr, s.sorting.fr || s.sorting.en))}` : '';
 const FEW_WHY = () => L('The proportions are only indicative and may not represent the lake.', 'Les proportions sont indicatives et ne représentent pas forcément le lac.');
 // Plancton du lieu : une barre par échantillon, toutes sorties confondues
 async function renderSitePlankton(s, v) {
@@ -378,14 +380,14 @@ async function renderSitePlankton(s, v) {
   const list = (await Promise.all(v.filter(x => x.c.kind === 'plankton').map(async ({ c }) => {
     const R = await rows(c.id);
     return (c.samples || []).filter(x => siteOf(x.lat, x.lon)?.id === s.id)
-      .map(x => ({ t: x.time_utc, id: x.id, few: fewChecked(x), name: `${x.id} (${n0(x.organisms_validated)})`, vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id).map(r => [r.variable, +r.value])) }));
+      .map(x => ({ t: x.time_utc, id: x.id, few: fewChecked(x), sorting: sortingText(x), name: `${x.id} (${n0(x.organisms_validated)})`, vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id).map(r => [r.variable, +r.value])) }));
   }))).flat().sort((a, b) => a.t < b.t ? -1 : 1);
   if (!el.isConnected) return;
   const few = list.filter(x => x.few), w = $('#lfew');
-  if (few.length) {
-    w.hidden = false;
-    w.innerHTML = `<b>${L('Few images checked', 'Peu d’images vérifiées')}</b> ${few.length === list.length && few.length > 1 ? L('in all these samples', 'dans tous ces échantillons') : L('in ', 'dans ') + few.map(x => esc(x.id)).join(', ')}. ${FEW_WHY()}`;
-  }
+  const warn = list.filter(x => x.sorting).map(x => `${esc(x.id)} – ${x.sorting}`);
+  if (few.length) warn.unshift(`<b>${L('Few images checked', 'Peu d’images vérifiées')}</b> ${few.length === list.length && few.length > 1 ? L('in all these samples', 'dans tous ces échantillons') : L('in ', 'dans ') + few.map(x => esc(x.id)).join(', ')}. ${FEW_WHY()}`);
+  w.hidden = !warn.length;
+  w.innerHTML = warn.join('<br>');
   composition(el, list);
 }
 // Parts empilées : les 5 taxons les plus présents en moyenne, le reste regroupé (couleurs fixes, dans cet ordre)
@@ -585,6 +587,7 @@ function renderSamplePanel(c, R, p) {
       <button data-pstep="1" aria-label="${L('Next sample', 'Échantillon suivant')}" ${idx < n - 1 ? '' : 'disabled'}>›</button>
     </div>` : ''}
     <h3 class="h4">${L('In this sample', 'Dans cet échantillon')}</h3>
+    ${img && cur.sorting ? `<p class="few">${sortingText(cur)}</p>` : ''}
     ${img && fewChecked(cur) ? `<p class="few"><b>${L('Few images checked', 'Peu d’images vérifiées')}</b>${L(': ', ' : ')}${n0(cur.organisms_validated)} ${cur.organisms_validated > 1 ? L('organisms counted', 'organismes comptés') : L('organism counted', 'organisme compté')}${cur.images_total ? L(` out of ${n0(cur.images_total)} images`, ` sur ${n0(cur.images_total)} images`) : ''}. ${FEW_WHY()}</p>` : ''}
     ${found.length ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3 ? ' class="dim"' : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${img ? esc(grp(x.v)) : x.r.quality_flag === 3 ? L('doubtful', 'douteuse') : ''}</td></tr>`).join('')}</tbody></table>` : `<p class="note">${img ? L('No organism checked yet.', 'Aucun organisme vérifié pour l’instant.') : L('No compound detected.', 'Aucun composé détecté.')}</p>`}
     ${img ? `<p class="note">${L('Share of each taxon among the organisms whose class was checked by a person.', 'Part de chaque taxon parmi les organismes dont la classe a été vérifiée par une personne.')}</p>${gallery(c, cur)}` : ''}
