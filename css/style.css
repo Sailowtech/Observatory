@@ -284,6 +284,8 @@ body[data-view=carte] .foot{display:none}
 
 /* Leaflet aux couleurs du site */
 .leaflet-container{font-family:Montserrat,Helvetica,Arial,sans-serif}
+.leaflet-container img.leaflet-tile{mix-blend-mode:normal}
+.map.leaflet-container{background:#d0cfd4}   /* gris de l'eau sur le fond de carte Esri */
 .leaflet-bar a,.leaflet-control-layers{border-radius:6px!important}
 .leaflet-control-layers-expanded{font-size:13px;padding:8px 12px}
 

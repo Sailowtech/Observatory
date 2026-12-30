@@ -142,13 +142,33 @@ const Bathy = L.GridLayer.extend({
     return tile;
   }
 });
+// Aux zooms intermédiaires, le navigateur arrondit la place de chaque tuile : un trait clair apparaissait entre deux
+// tuiles. Chacune déborde donc d'un pixel sur ses voisines (et css/style.css coupe le mélange de couleurs de Leaflet).
+const initTile = L.GridLayer.prototype._initTile;
+L.GridLayer.include({
+  _initTile(tile) {
+    initTile.call(this, tile);
+    const size = this.getTileSize();
+    tile.style.width = size.x + 1 + 'px'; tile.style.height = size.y + 1 + 'px';
+  }
+});
 // Sur un grand écran, une carte compte 3 à 4 fois plus de tuiles que sur un téléphone, et chaque couche
 // en charge pour chaque niveau traversé pendant un zoom. On ne charge donc les tuiles qu'à la fin du zoom
 // (updateWhenZooming: false) et on garde moins de tuiles hors de l'écran.
 const TILE = { updateWhenZooming: false, keepBuffer: 2 };
+// Sous-couche du fond gris : la même carte, 3 niveaux plus bas et agrandie 8 fois. Elle charge aussi un écran de marge
+// tout autour (quelques tuiles en tout) : un dézoom ne laisse plus voir de bandes vides avant l'arrivée des tuiles nettes.
+const Underlay = L.TileLayer.extend({
+  _getTiledPixelBounds(center) {
+    const b = L.TileLayer.prototype._getTiledPixelBounds.call(this, center), size = b.getSize();
+    return L.bounds(b.min.subtract(size), b.max.add(size));
+  }
+});
 // Textes des fonds de carte : dans la langue choisie au chargement de la page (Leaflet occupe déjà le nom L)
 const T = Obs.L || ((en, fr) => fr);
 const lakeBase = () => L.layerGroup([
+  new Underlay(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    { minZoom: 3, maxZoom: 16, tileSize: 2048, zoomOffset: -3, zIndex: 0 }),
   L.tileLayer(ESRI + 'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     { ...TILE, maxZoom: 16, zIndex: 1, attribution: T('Basemap © Esri', 'Fond © Esri') }),
   new Bathy({ ...TILE, maxZoom: 16,
