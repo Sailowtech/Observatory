@@ -258,6 +258,14 @@ function createMap(el, cfg, onSelect, onZoom) {
   // vue large : les repères se réduisent à de petits points (css/style.css)
   const far = () => el.classList.toggle('far', map.getZoom() < FAR_ZOOM);
   map.on('zoomend', far); far();
+  // Bulles des anneaux : utiles pour comparer, donc cachées (légende comprise) quand tous les anneaux à l'écran ont
+  // le même mois et la même maille
+  const sameNet = () => {
+    const b = map.getBounds(), seen = rings.filter(r => b.contains(r.m.getLatLng()));
+    el.parentElement?.classList.toggle('samenet',
+      !seen.some(r => r.mixed) && new Set(seen.map(r => `${r.when}|${r.mesh}`)).size < 2);
+  };
+  map.on('moveend', sameNet);
   if (onZoom) map.on('zoomend', () => onZoom(map.getZoom()));
   const ll = ([lon, lat]) => [lat, lon];
   let stKey = '';
@@ -368,8 +376,9 @@ function createMap(el, cfg, onSelect, onZoom) {
             title: r.title, alt: r.title, keyboard: true, riseOnHover: true })
           .on('click', () => r.open()).addTo(gRings);
         m.getElement()?.setAttribute('aria-label', r.title);
-        return { m, has: r.has };
+        return { m, has: r.has, when: r.when, mesh: r.mesh, mixed: r.mixed };
       });
+      sameNet();
     },
     zoom: () => map.getZoom(),
     px(lat, lon) { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; },

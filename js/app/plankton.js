@@ -150,7 +150,7 @@ async function renderPlanktonMap(fit) {
         color: MAIN_TAXA.includes(tx) ? taxonColor(tx) : 'var(--brand)' } }
           : { parts: inOrder(sh).map(k => ({ share: sh[k], color: taxonColor(k) })) }),
       label: tx ? `${name ? name + ' · ' : ''}${pct(vals[tx] || 0)}` : name,
-      when: monthBubble(o.l), mesh: meshesOf(o.l).join('/'), mixed: meshesOf(o.l).length > 1,
+      when: monthBubble(o.l), mesh: meshesOf(o.l).length ? `${meshesOf(o.l).join('/')} µm` : '', mixed: meshesOf(o.l).length > 1,
       title: `${[head, many && monthsOf(o.l), meshText(o.l)].filter(Boolean).join(', ')}. ${text}${partial ? L('. Sorting in progress', '. Tri en cours') : ''}`,
       has: s => o.l.some(x => x.cid === s.cid && (s.cast ? x.id === s.cast : key(x.lat, x.lon) === key(s.lat, s.lon))),
       open: () => {
@@ -192,9 +192,9 @@ function planktonLegend(list) {
     + (list.some(s => s.partial)
       ? `<span class="key"><i class="dash"></i>${L('sorting in progress', 'tri en cours')}</span>`
       : '')
-    + `<span class="key"><i class="bub">${monthBubble(list.slice(0, 1))}</i>${L('month', 'mois')}</span>`
+    + `<span class="key bubkey"><i class="bub">${monthBubble(list.slice(0, 1))}</i>${L('month', 'mois')}</span>`
     + (list.some(s => s.mesh)
-      ? `<span class="key"><i class="bub">${list.find(s => s.mesh).mesh}</i>${L('net mesh (µm)', 'maille du filet (µm)')}</span>`
+      ? `<span class="key bubkey"><i class="bub">${list.find(s => s.mesh).mesh} µm</i>${L('net mesh', 'maille du filet')}</span>`
       : '')
     + `<span class="warnline">${L('A finer net keeps smaller organisms: compare rings with the same mesh and the same season.',
       'Un filet plus fin retient des organismes plus petits : comparez des anneaux de même maille et de même saison.')}</span>`;
