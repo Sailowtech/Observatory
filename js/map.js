@@ -216,6 +216,9 @@ function ringSvg(r) {
 const FAR_ZOOM = 9;
 const markIcon = kind => `<span class="mk ${kind}"><svg aria-hidden="true"><use href="#mk-${kind}"/></svg></span>`;
 
+// Petite bulle posée sur le bord d'un anneau : mois à gauche, maille du filet à droite
+const bubble = (cls, text) => text ? `<i class="bub ${cls}">${text}</i>` : '';
+
 function createMap(el, cfg, onSelect, onZoom) {
   // fadeAnimation coupé : sinon, quand le navigateur ralentit l'animation (onglet en arrière-plan),
   // les tuiles du zoom précédent restent affichées (noms de lieux géants et flous)
@@ -357,12 +360,8 @@ function createMap(el, cfg, onSelect, onZoom) {
       gRings.clearLayers();
       rings = list.map(r => {
         const n = (r.group ? 27 : 18) * 2 + 10;
-        const html = `<span class="ring">${ringSvg(r)}${r.label
-          ? `<span>${r.label}${!r.when
-            ? ''
-            : r.mixed                                   // filets différents réunis : signalé en orange
-            ? `<small>${r.when}</small><small class="mixed">${r.mesh}</small>`
-            : `<small>${r.when}${r.mesh ? ' · ' + r.mesh : ''}</small>`}</span>`
+        const html = `<span class="ring${r.group ? ' big' : ''}">${ringSvg(r)}${bubble('when', r.when)}${bubble(r.mixed ? 'mesh mixed' : 'mesh', r.mesh)}${r.label
+          ? `<span>${r.label}</span>`
           : ''}</span>`;
         const m = L.marker([r.lat, r.lon],
           { icon: L.divIcon({ className: 'ringmark', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2] }),
