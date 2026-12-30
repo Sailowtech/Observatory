@@ -266,7 +266,7 @@ function createMap(el, cfg, onSelect, onZoom) {
   const sameNet = () => {
     const b = map.getBounds(), seen = rings.filter(r => b.contains(r.m.getLatLng()));
     el.parentElement?.classList.toggle('samenet',
-      map.getZoom() < BUBBLE_ZOOM && !seen.some(r => r.mixed) && new Set(seen.map(r => `${r.when}|${r.mesh}`)).size < 2);
+      map.getZoom() < BUBBLE_ZOOM && new Set(seen.map(r => `${r.when}|${r.mesh}`)).size < 2);
   };
   map.on('moveend', sameNet);
   if (onZoom) map.on('zoomend', () => onZoom(map.getZoom()));
@@ -366,12 +366,12 @@ function createMap(el, cfg, onSelect, onZoom) {
         }
       }
     },
-    // Mode Plancton : un anneau (ou un disque) par échantillon, ou par lac et par secteur vus de loin
+    // Mode Plancton : un anneau (ou un disque) par échantillon, ou par sortie vue de loin
     setRings(list) {
       gRings.clearLayers();
       rings = list.map(r => {
         const n = (r.group ? 27 : 18) * 2 + 10;
-        const html = `<span class="ring${r.group ? ' big' : ''}">${ringSvg(r)}${bubble('when', r.when)}${bubble(r.mixed ? 'mesh mixed' : 'mesh', r.mesh)}${r.label
+        const html = `<span class="ring${r.group ? ' big' : ''}">${ringSvg(r)}${bubble('when', r.when)}${bubble('mesh', r.mesh)}${r.label
           ? `<span>${r.label}</span>`
           : ''}</span>`;
         const m = L.marker([r.lat, r.lon],
@@ -379,12 +379,13 @@ function createMap(el, cfg, onSelect, onZoom) {
             title: r.title, alt: r.title, keyboard: true, riseOnHover: true })
           .on('click', () => r.open()).addTo(gRings);
         m.getElement()?.setAttribute('aria-label', r.title);
-        return { m, has: r.has, when: r.when, mesh: r.mesh, mixed: r.mixed };
+        return { m, has: r.has, when: r.when, mesh: r.mesh };
       });
       sameNet();
     },
     zoom: () => map.getZoom(),
     px(lat, lon) { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; },
+    at(x, y) { const p = map.containerPointToLatLng([x, y]); return { lat: p.lat, lon: p.lng }; },
     // pixels entre le centre d'un lieu et le bord de son cercle, au zoom actuel (pour placer l'étiquette)
     pxOf(lat, lon, m) {
       const a = map.latLngToContainerPoint([lat, lon]), b = map.latLngToContainerPoint([lat + m / 111320, lon]);

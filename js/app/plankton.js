@@ -2,7 +2,7 @@
 (function () {
 const {
   L, localName, $, n0, fail, fDate, fMonth, esc, key, cap, TXT, badge, fDT, n1, n2, n2s, S, pub, rows, zoneAt,
-  LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM
+  GROUP_ZOOM, siteOf, inSpan, SITE_ZOOM
 } = Obs;
 
 // Échantillon de plancton trop peu trié pour que ses proportions soient fiables
@@ -64,46 +64,47 @@ function setMode(m) {
   Obs.renderCampSelect();
 }
 
-const RING_PX = 42;          // deux anneaux plus proches que ça à l'écran n'en font plus qu'un
+const RING_PX = 68;          // deux échantillons d'une sortie plus proches que ça à l'écran n'en font plus qu'un
+const OUTING_PX = 84;        // place gardée entre les anneaux de deux sorties (avec leur nom)
+// Ce que montre un anneau : de près (SITE_ZOOM), un échantillon ; de plus loin, une sortie sur un lac ; de très loin
+// (GROUP_ZOOM), un groupe de lacs. Deux sorties ne sont jamais mélangées avant : saison et filet diffèrent.
 function ringGroups(list) {
-  const z = S.map.zoom(), g = new Map(),
-    add = (k, o, s) => { if (!g.has(k)) g.set(k, { ...o, l: [] }); g.get(k).l.push(s); };
+  const z = S.map.zoom(), near = z >= SITE_ZOOM, far = z < GROUP_ZOOM, g = new Map();
   for (const s of list) {
-    const sector = z >= LAKE_ZOOM && z < SECTOR_ZOOM && sectorAt(s.lon, s.lat);
-    if (sector) add('s:' + sector, { name: sector, def: S.sectors.find(x => x.name === sector) }, s);
-    else if (z < SECTOR_ZOOM && s.zone)
-      add('z:' + s.zone, { name: s.zone, def: S.zones.find(x => x.name === s.zone) }, s);
-    else add(s.cid + s.id, {}, s);
+    const name = far ? S.zones.find(x => x.name === s.zone)?.group || s.zone : s.zone,
+      k = near ? s.cid + s.id : far && name ? name : `${s.zone || ''}|${s.cid}`;
+    if (!g.has(k)) g.set(k, { name, l: [] });
+    g.get(k).l.push(s);
   }
-  let out = [...g.values()]
-    .map(x => ({ ...x,
-      lat: x.def?.label && x.l.length > 1 ? x.def.label[1] : x.l.reduce((a, s) => a + s.lat, 0) / x.l.length,
-      lon: x.def?.label && x.l.length > 1 ? x.def.label[0] : x.l.reduce((a, s) => a + s.lon, 0) / x.l.length }));
-  // Anneaux qui se toucheraient : réunis, les deux plus proches d'abord
-  for (;;) {
-    const px = out.map(o => S.map.px(o.lat, o.lon));
-    let best = null;
-    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
-      const d = Math.hypot(px[i][0] - px[j][0], px[i][1] - px[j][1]),
-        min = RING_PX + (out[i].l.length > 1 ? 9 : 0) + (out[j].l.length > 1 ? 9 : 0);
-      if (d < min && (!best || d < best.d)) best = { i, j, d };
-    }
-    if (!best) break;
-    const a = out[best.i], b = out[best.j], l = [...a.l, ...b.l], n = l.length,
-      w = k => (a[k] * a.l.length + b[k] * b.l.length) / n;
-    out = [...out.filter(o => o !== a && o !== b), { l, lat: w('lat'), lon: w('lon') }];
-  }
-  out = out.map(o => {
-    if (o.name || o.l.length < 2) return o;
-    // nom commun aux échantillons réunis : le lieu, le secteur, le lac, puis le groupe de lacs (« Suisse »)
-    for (const f of [s => siteOf(s.lat, s.lon)?.name, s => sectorAt(s.lon, s.lat), s => s.zone,
-      s => S.zones.find(x => x.name === s.zone)?.group]) {
-      const k = f(o.l[0]); if (k && o.l.every(s => f(s) === k)) return { ...o, name: k };
-    }
-    return o;
+  const mean = (l, k) => l.reduce((a, s) => a + s[k], 0) / l.length,
+    dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  let out = [...g.values()].map(o => {
+    const lat = mean(o.l, 'lat'), lon = mean(o.l, 'lon'), [x, y] = S.map.px(lat, lon);
+    return { ...o, lat, lon, x, y, far, outing: !near && !far };
   });
-  // un secteur coupé en plusieurs anneaux : son nom ne serait vrai pour aucun, on ne l'écrit pas sur la carte
-  return out.map(o => ({ ...o, tag: o.name && out.filter(x => x.name === o.name).length === 1 ? o.name : null }));
+  // De près : échantillons d'une même sortie qui se toucheraient, réunis, les deux plus proches d'abord
+  while (near) {
+    let best = null;
+    out.forEach((a, i) => out.slice(i + 1).forEach(b => {
+      const d = dist(a, b), min = RING_PX + (a.l.length > 1 ? 9 : 0) + (b.l.length > 1 ? 9 : 0);
+      if (a.l[0].cid === b.l[0].cid && d < min && (!best || d < best.d)) best = { a, b, d };
+    }));
+    if (!best) break;
+    const { a, b } = best, l = [...a.l, ...b.l], lat = mean(l, 'lat'), lon = mean(l, 'lon'), [x, y] = S.map.px(lat, lon);
+    out = [...out.filter(o => o !== a && o !== b), { ...a, l, lat, lon, x, y }];
+  }
+  // Sorties différentes au même endroit : écartées juste assez pour se lire
+  for (let n = 0, moved = true; moved && n < 40; n++) {
+    moved = false;
+    out.forEach((a, i) => out.slice(i + 1).forEach(b => {
+      const d = dist(a, b), min = near ? RING_PX : OUTING_PX;
+      if (d > min - 1 || a.l[0].cid === b.l[0].cid) return;
+      const ux = d ? (b.x - a.x) / d : 1, uy = d ? (b.y - a.y) / d : 0, m = (min - d) / 2;
+      a.x -= ux * m; a.y -= uy * m; b.x += ux * m; b.y += uy * m;
+      a.moved = b.moved = moved = true;
+    }));
+  }
+  return out.map(o => o.moved ? { ...o, ...S.map.at(o.x, o.y) } : o);
 }
 
 // Ce qui aide à comparer deux anneaux : le mois et la maille du filet (campaign.json, net_mesh_um ; « ? » si inconnue)
@@ -116,7 +117,6 @@ const monthBubble = l => {
   return m[0] === m.at(-1) ? m[0] : `${m[0]}–${m.at(-1)}`;
 };
 const noMesh = l => l.some(s => !s.mesh);
-const meshBubble = l => [...meshesOf(l), ...(noMesh(l) ? ['?'] : [])];
 const meshText = l => {
   const m = meshesOf(l);
   return [m.length && L(`${m.length > 1 ? 'nets' : 'net'} ${and(m)} µm`, `${m.length > 1 ? 'filets' : 'filet'} ${and(m)} µm`),
@@ -146,20 +146,20 @@ async function renderPlanktonMap(fit) {
     const text = tx
       ? `${taxonLabel(tx)} ${pct(vals[tx] || 0)}`
       : inOrder(sh).map(k => `${taxonLabel(k)} ${pct(sh[k])}`).join(', ');
-    const name = many ? (o.tag ? esc(localName(o.tag)) : '') : map.zoom() >= SITE_ZOOM ? esc(one.id) : '';
+    const name = o.outing ? esc(monthsOf(o.l)) : o.far ? esc(localName(o.name || '')) : many ? '' : esc(one.id);
     return {
       lat: o.lat, lon: o.lon, group: many, count: o.l.length, partial,
       ...(tx ? { size: { share: vals[tx] || 0,
         color: MAIN_TAXA.includes(tx) ? taxonColor(tx) : 'var(--brand)' } }
           : { parts: inOrder(sh).map(k => ({ share: sh[k], color: taxonColor(k) })) }),
       label: tx ? `${name ? name + ' · ' : ''}${pct(vals[tx] || 0)}` : name,
-      when: monthBubble(o.l), mesh: `${meshBubble(o.l).join('/')} µm`, mixed: meshBubble(o.l).length > 1,
+      when: o.outing || o.far ? '' : monthBubble(o.l), mesh: o.far ? '' : `${one.mesh || '?'} µm`,
       title: `${[head, many && monthsOf(o.l), meshText(o.l)].filter(Boolean).join(', ')}. ${text}${partial ? L('. Sorting in progress', '. Tri en cours') : ''}`,
       has: s => o.l.some(x => x.cid === s.cid && (s.cast ? x.id === s.cast : key(x.lat, x.lon) === key(s.lat, s.lon))),
       open: () => {
         const spread = new Set(o.l.map(s => key(s.lat, s.lon))).size > 1;
         if (many && spread && map.zoom() < 16)
-          return map.fit(o.l.map(s => [s.lon, s.lat]), Math.min(16, map.zoom() + 1), 16);
+          return map.fit(o.l.map(s => [s.lon, s.lat]), o.far ? GROUP_ZOOM : Math.max(SITE_ZOOM, Math.min(16, map.zoom() + 1)), o.far ? SITE_ZOOM - 1 : 16);
         Obs.select({ cid: one.cid, kind: 'plankton', lat: one.lat, lon: one.lon, cast: one.id });
       }
     };
@@ -195,7 +195,9 @@ function planktonLegend(list) {
     + (list.some(s => s.partial)
       ? `<span class="key"><i class="dash"></i>${L('sorting in progress', 'tri en cours')}</span>`
       : '')
-    + `<span class="key bubkey"><i class="bub">${monthBubble(list.slice(0, 1))}</i>${L('month', 'mois')}</span>`
+    + (S.map.zoom() >= SITE_ZOOM
+      ? `<span class="key bubkey"><i class="bub">${monthBubble(list.slice(0, 1))}</i>${L('month', 'mois')}</span>`
+      : '')
     + `<span class="key bubkey"><i class="bub">${meshesOf(list)[0] || '?'} µm</i>${L('net mesh', 'maille du filet')}${
       noMesh(list) ? L(' (?: unknown)', ' (? : inconnue)') : ''}</span>`
     + `<span class="warnline">${L('A finer net keeps smaller organisms: compare rings with the same mesh and the same season.',
