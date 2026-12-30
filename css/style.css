@@ -136,13 +136,11 @@ body.has-demo{--demo-h:37px}
 .legend:empty{display:none}
 .grad{width:140px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--track),#ffd166,#ff7a2f)}
 .side{border-left:1px solid var(--line);overflow-y:auto;background:var(--bg);display:flex;flex-direction:column}
-.side .kpis{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);flex:none}
-.kpi{padding:12px 16px}
-.kpi:nth-child(odd){border-right:1px solid var(--line)}
-.kpi:nth-child(n+3){border-top:1px solid var(--line)}
-.kpi:last-child:nth-child(odd){grid-column:1/-1;border-right:0}
+.side .kpis{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-bottom:1px solid var(--line);flex:none}
+.kpi{padding:14px 16px;border-right:1px solid var(--line)}
+.kpi:last-child{border-right:0}
 .kpi b{display:block;font-size:22px;font-weight:600;line-height:1.1;color:var(--brand)}
-.kpi span{font-size:12px;color:var(--mute)}
+.kpi span{display:block;margin-top:4px;font-size:12px;line-height:1.35;color:var(--mute)}
 .kpi.hot b{color:var(--acc-ink)}
 .side .panel{padding:20px;flex:1}
 @media(max-width:960px){

@@ -6,17 +6,25 @@ const {
   posAtSite, camp, permSt, renderPlanktonMap, setMode, newestFirst
 } = Obs;
 
+// Compteurs en haut à droite : l'ensemble des données, ou le détail du plancton dans le mode Plancton
 function renderHeader() {
   const val = pub(), of = kind => val.filter(c => c.kind === kind), sum = (l, f) => l.reduce((a, c) => a + f(c), 0);
-  const casts = sum(of('profile'), profilesOf), smp = sum(of('plankton'), samplesOf), img = sum(of('plankton'), imagesOf),
-    live = S.perm.filter(isLive).length, s = n => n > 1 ? 's' : '';
-  $('#kpis').innerHTML = [
-    [val.length, L(`campaign${s(val.length)}`, `campagne${s(val.length)}`)],
-    [casts, L(`probe profile${s(casts)}`, `profil${s(casts)} de sonde`)],
-    [smp, L(`plankton sample${s(smp)}`, `échantillon${s(smp)} de plancton`)],
-    [img, L(`checked image${s(img)}`, `image${s(img)} vérifiée${s(img)}`)],
-    [live, L(`active station${s(live)}`, `station${s(live)} active${s(live)}`)]
-  ].filter(([n], i) => n || !i)          // un compteur à zéro n'apprend rien
+  const plk = of('plankton'), smp = sum(plk, samplesOf), s = n => n > 1 ? 's' : '';
+  let kpis;
+  if (S.mode === 'plankton') {
+    const img = sum(plk, imagesOf), types = new Set(plk.flatMap(c => stOf(c.id)).flatMap(p => p.variables)
+      .filter(v => S.cat[v] && S.cat[v].taxon_group !== 'Non identifiés')).size;
+    kpis = [[smp, L(`sample${s(smp)}`, `échantillon${s(smp)}`)],
+      [types, L(`type${s(types)} of plankton`, `type${s(types)} de plancton`)],
+      [img, L(`checked image${s(img)}`, `image${s(img)} vérifiée${s(img)}`)]];
+  } else {
+    const casts = sum(of('profile'), profilesOf), live = S.perm.filter(isLive).length;
+    kpis = [[val.length, L(`campaign${s(val.length)}`, `campagne${s(val.length)}`)],
+      [casts, L(`probe profile${s(casts)}`, `profil${s(casts)} de sonde`)],
+      [smp, L(`plankton sample${s(smp)}`, `échantillon${s(smp)} de plancton`)],
+      [live, L(`active station${s(live)}`, `station${s(live)} active${s(live)}`)]];
+  }
+  $('#kpis').innerHTML = kpis.filter(([n], i) => n || !i)          // un compteur à zéro n'apprend rien
     .map(([n, t]) => `<div class="kpi"><b>${n0(n)}</b><span>${t}</span></div>`).join('');
 }
 

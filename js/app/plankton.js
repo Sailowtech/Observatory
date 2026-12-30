@@ -61,7 +61,7 @@ function setMode(m) {
   S.mode = m;
   document.querySelectorAll('#f-mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
   $('#types').hidden = m !== 'all'; $('#taxonbox').hidden = m !== 'plankton';
-  Obs.renderCampSelect();
+  Obs.renderHeader(); Obs.renderCampSelect();
 }
 
 const RING_PX = 68;          // deux échantillons d'une sortie plus proches que ça à l'écran n'en font plus qu'un
