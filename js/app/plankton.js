@@ -21,6 +21,13 @@ const sortingHead = () => `<b>${L('Sorting in progress', 'Tri en cours')}</b>${L
 const leftPct = (left, total) => `${Math.round(100 * left / total)} %`;
 const leftTxt = (left, total) => L(`${n0(left)} of ${n0(total)} images still to be checked (${leftPct(left, total)}).`,
   `${n0(left)} images sur ${n0(total)} restent à vérifier (${leftPct(left, total)}).`);
+// « 77 % vérifiées, 15 % douteuses » : les douteuses ont été vues par une personne qui n'a pas pu trancher ;
+// avec les images à vérifier de l'avertissement, le compte fait 100 %
+function checkedTxt(s) {
+  const ok = leftPct(s.images_validated, s.images_total), doubt = s.images_total - s.images_validated - toCheck(s);
+  return L(`${ok} checked by a person`, `${ok} vérifiées`)
+    + (doubt / s.images_total >= .005 ? L(`, ${leftPct(doubt, s.images_total)} doubtful`, `, ${leftPct(doubt, s.images_total)} douteuses`) : '');
+}
 const sortingText = s => inProgress(s)
   ? `${sortingHead()}${leftTxt(toCheck(s), s.images_total)} ${sortingWhy(s)}`
   : '';
@@ -334,8 +341,7 @@ function renderSamplePanel(c, R, p) {
         ? `<div><span>${L('Mass analysed', 'Masse analysée')}</span><b>${n2(cur.mass_g)} g</b></div>`
         : ''}
       ${img && cur.images_total
-        ? `<div><span>Images</span><b>${n0(cur.images_total)}, ${L(`${Math.round(100 * cur.images_validated / cur.images_total)} % checked by a person`,
-          `dont ${Math.round(100 * cur.images_validated / cur.images_total)} % vérifiées`)}</b></div>`
+        ? `<div><span>Images</span><b>${n0(cur.images_total)}${L(', ', ', dont ')}${checkedTxt(cur)}</b></div>`
         : ''}
       ${img && cur.organisms_validated != null
         ? `<div><span>${L('Organisms counted', 'Organismes comptés')}</span><b>${n0(cur.organisms_validated)}</b></div>`
