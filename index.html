@@ -115,19 +115,18 @@
 <section id="v-contribuer" class="page" hidden>
   <h2 data-fr="Contribuer">Contribute</h2>
   <nav class="tabs" role="tablist" aria-label="Contribute" data-fr-aria-label="Contribuer">
-    <a role="tab" href="#contribuer/mesures" data-ctab-link="mesures" data-fr="Mesures (CTD, trajets, stations)">Measurements (CTD, tracks, stations)</a>
+    <a role="tab" href="#contribuer/mesures" data-ctab-link="mesures" data-fr="Mesures (CTD)">Measurements (CTD)</a>
     <a role="tab" href="#contribuer/plancton" data-ctab-link="plancton" data-fr="Plancton (EcoTaxa)">Plankton (EcoTaxa)</a>
   </nav>
   <div data-ctab="mesures">
-  <p class="lead" data-l="en">Have you taken measurements on Lake Geneva? Drop the file here (SailowCTD export or standard format): it is checked straight away. You then send it to GitHub, where a validator from the team reviews it before publishing it.</p>
-  <p class="lead" data-l="fr">Vous avez fait des mesures sur le Léman ? Déposez le fichier ici (export de la SailowCTD ou format standard) : on le vérifie tout de suite. Vous l’envoyez ensuite sur GitHub, où un validateur de l’équipe le relit avant de le publier.</p>
+  <p class="lead" data-l="en">Have you taken CTD profiles? Drop the file here (SailowCTD export or standard format): it is checked straight away. You then send it to GitHub, where a validator from the team reviews it before publishing it.</p>
+  <p class="lead" data-l="fr">Vous avez fait des profils CTD ? Déposez le fichier ici (export de la SailowCTD ou format standard) : on le vérifie tout de suite. Vous l’envoyez ensuite sur GitHub, où un validateur de l’équipe le relit avant de le publier.</p>
   <div id="contrib">
     <div class="form">
       <div>
         <div class="fields">
           <label class="full"><span data-fr="Nom de la campagne *">Campaign name *</span><input type="text" id="f-name" placeholder="CTD profile off Morges" data-fr-placeholder="Profil CTD au large de Morges"></label>
           <label><span data-fr="Organisation *">Organisation *</span><input type="text" id="f-org"></label>
-          <label><span data-fr="Type de mesure *">Type of measurement *</span><select id="f-kind"><option value="profile" data-fr="Profils verticaux (CTD)">Vertical profiles (CTD)</option><option value="track" data-fr="Trajet (bateau)">Track (boat)</option><option value="fixed" data-fr="Station fixe (météo, CO2)">Fixed station (weather, CO2)</option></select></label>
           <label>Instrument *<input type="text" id="f-instr" placeholder="CTD Sailowtech #1"></label>
           <label><span data-fr="Numéro de série">Serial number</span><input type="text" id="f-serial"></label>
           <label><span data-fr="Dernier étalonnage *">Last calibration *</span><input type="date" id="f-calib"></label>

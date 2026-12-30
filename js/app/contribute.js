@@ -4,10 +4,14 @@ const {
   repoUrl, L, readTable, runChecks, issueUrl, zoneOf, $, esc, fAgo, checksHTML, n0, S
 } = Obs;
 
-const FIELDS = ['f-name', 'f-org', 'f-kind', 'f-instr', 'f-serial', 'f-calib', 'f-lic', 'f-desc', 'f-lat', 'f-lon',
+const FIELDS = ['f-name', 'f-org', 'f-instr', 'f-serial', 'f-calib', 'f-lic', 'f-desc', 'f-lat', 'f-lon',
   'f-depth', 'f-csv'];
+// Pour l'instant, ce formulaire ne prend que des profils CTD : seules les grandeurs de l'eau sont acceptées.
+// Pour rouvrir aux trajets et aux stations : remettre un choix du type ici, et toutes les grandeurs dans ctdVars.
+const KIND = 'profile';
+const ctdVars = () => Object.fromEntries(Object.entries(S.cat).filter(([, v]) => v.medium === 'water'));
 const meta = () => ({
-  name: $('#f-name').value.trim(), organization: $('#f-org').value.trim(), kind: $('#f-kind').value,
+  name: $('#f-name').value.trim(), organization: $('#f-org').value.trim(), kind: KIND,
   instrument: $('#f-instr').value.trim(), serial_number: $('#f-serial').value.trim() || null,
   calibration_date: $('#f-calib').value || null, license: $('#f-lic').value,
     description: $('#f-desc').value.trim() || null
@@ -49,7 +53,7 @@ function recompute() {
   S.table = S.text.trim()
     ? readTable(S.text, { lat: $('#f-lat').value, lon: $('#f-lon').value, depth: $('#f-depth').value })
     : null;
-  S.checks = runChecks(S.table, m, S.cat, S.zones);
+  S.checks = runChecks(S.table, m, ctdVars(), S.zones);
   $('#checks').innerHTML = checksHTML(S.checks);
   const R = S.table?.rows || [];
   $('#preview').innerHTML = R.length
@@ -74,7 +78,7 @@ function recompute() {
 }
 
 function clearForm() {
-  FIELDS.forEach(id => { if (!['f-kind', 'f-lic'].includes(id)) $('#' + id).value = ''; });
+  FIELDS.forEach(id => { if (id !== 'f-lic') $('#' + id).value = ''; });
   $('#f-file').value = ''; S.text = ''; S.file = null;
   $('#howto').hidden = true;
   recompute();
@@ -85,7 +89,7 @@ function clearForm() {
 async function send() {
   const m = meta();
   const f = { title: `[Contribution] ${m.name}`, nom: m.name, organisation: m.organization,
-    type: { profile: 'profils', track: 'trajet', fixed: 'station fixe' }[m.kind],
+    type: 'profils',
     instrument: m.instrument, serie: m.serial_number, etalonnage: m.calibration_date, licence: m.license,
       description: m.description,
     lat: $('#f-lat').value.trim(), lon: $('#f-lon').value.trim(), profondeur: $('#f-depth').value.trim() };
@@ -383,7 +387,7 @@ function showCtab() {
 }
 
 Object.assign(Obs, {
-  fillChoices, showCtab, renderContrib, FIELDS, recompute, clearForm, send, PFIELDS, pcheckSoon, pcheck, loadPick, pclear,
+  fillChoices, showCtab, renderContrib, ctdVars, FIELDS, recompute, clearForm, send, PFIELDS, pcheckSoon, pcheck, loadPick, pclear,
   psend
 });
 })();

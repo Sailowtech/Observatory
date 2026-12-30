@@ -6,7 +6,7 @@ const {
   renderMap, renderCampSelect, renderSpanSelect, openCampaign, visible, pickProfile, openStation, select,
   renderPanel, renderStationsPage, downloadStation, applyFlag, zoomRange, renderSitePage, renderSiteChart,
   renderFiche, renderCampaigns, reportUrl, parseFiche, targetOf, citeStation, download, cite, showCtab,
-  renderContrib, FIELDS, recompute, clearForm, send, PFIELDS, pcheckSoon, pcheck, loadPick, pclear, psend,
+  renderContrib, ctdVars, FIELDS, recompute, clearForm, send, PFIELDS, pcheckSoon, pcheck, loadPick, pclear, psend,
   setTitle
 } = Obs;
 
@@ -23,7 +23,7 @@ function renderStatic() {
   $('#spec').innerHTML = SPEC.map(r =>
     `<tr><td><code>${r[0]}</code></td><td>${r[1]}</td><td><code>${r[2]}</code></td></tr>`)
     .join('');
-  $('#vars').innerHTML = Object.values(S.cat)
+  $('#vars').innerHTML = Object.values(ctdVars())
     .map(v => `<tr><td><code>${esc(v.name)}</code></td><td>${esc(v.label)}</td><td>${esc(v.unit)}</td><td>${v.min_value ?? ''} ${L('to',
       'à')} ${v.max_value ?? ''}</td></tr>`)
     .join('');
@@ -176,7 +176,7 @@ function wire() {
     if (id === 'f-csv') { S.text = $('#f-csv').value; S.file = null; }
     recompute();
   }));
-  ['#f-kind', '#f-lic'].forEach(s => $(s).addEventListener('change', recompute));
+  $('#f-lic').addEventListener('change', recompute);
   $('#f-file').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
     S.file = f; S.text = await f.text();
