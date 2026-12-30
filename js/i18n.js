@@ -35,7 +35,7 @@ window.Obs = window.Obs || {};
     return cat;
   }
 
-  const ATTRS = ['placeholder', 'aria-label', 'title', 'content'];
+  const ATTRS = ['placeholder', 'aria-label', 'title', 'content', 'alt'];
   function apply(root = document) {
     document.documentElement.lang = lang;
     document.documentElement.dataset.lang = lang;

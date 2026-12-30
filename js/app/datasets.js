@@ -4,7 +4,7 @@ const {
   L, createMap, CONFIG, line, point, repoUrl, issueUrl, fDate, toast, $, TXT, esc, badge, n0, checksHTML,
   fDT, n2, descHtml, descShort, fail, startOf, permSt, S, camp, isLive, liveBadge, ficheHash, stOf, posOf,
   rows, varsOf, dataBase, ficheUrl, nOf, pub, renderPanel, calTxt, depsHTML, calibLine, csvCell, saveCsv,
-  newestFirst, periodButtons, setTitle, contentTxt
+  newestFirst, periodButtons, setTitle, contentTxt, sortingCamp
 } = Obs;
 
 function parseFiche() {
@@ -302,6 +302,7 @@ function tabInfo(f) {
         ${calibLine(c)}
         <div><span>Licence</span><b>${esc(c.license)}</b></div>
       </div>
+      ${sortingCamp(c) ? `<p class="few">${sortingCamp(c)}</p>` : ''}
       ${c.description ? `<div class="about">${descHtml(c.description)}</div>` : ''}
       ${vars.length
         ? `<p class="note">${L('Quantities: ',
@@ -354,7 +355,7 @@ function renderCampaigns() {
   $('#camps').innerHTML = list.map(c => `<tr>
     <td><b>${esc(c.name)}</b>${c.description
       ? `<br><span class="note">${esc(descShort(c.description))}</span>`
-      : ''}</td>
+      : ''}${sortingCamp(c) ? `<p class="few">${sortingCamp(c)}</p>` : ''}</td>
     <td data-l="Type">${TXT.KIND[c.kind]}</td><td data-l="Date">${startOf(c.id)
       ? fDate(startOf(c.id))
       : ''}</td><td data-l="Organisation">${esc(c.organization)}</td><td data-l="Instrument">${esc(c.instrument)}</td><td data-l="${L('Content',

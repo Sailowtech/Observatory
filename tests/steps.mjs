@@ -47,7 +47,7 @@ export const STEPS = [
     [...document.querySelectorAll('#panel [data-sv]')].at(-1)?.click(); await T.wait(400);
     for (const p of ['24h', '30j', '1an']) { document.querySelector(`#panel [data-period="${p}"]`)?.click(); await T.wait(400); }
   }],
-  ['pages simples', () => ['stations', 'donnees', 'apropos'].map(h => [h, h])],
+  ['pages simples', () => ['stations', 'donnees', 'outils', 'apropos'].map(h => [h, h])],
   ['campagnes, recherche', async () => {
     const q = document.querySelector('#q');
     location.hash = 'campagnes'; await T.wait(200);

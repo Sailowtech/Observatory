@@ -53,7 +53,7 @@ df = pd.read_csv("${b}campaigns/" + c["id"] + "/data.csv")`;
 }
 
 // ---- navigation
-const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'apropos', 'fiche', 'lieu'];
+const VIEWS = ['carte', 'stations', 'campagnes', 'contribuer', 'donnees', 'outils', 'apropos', 'fiche', 'lieu'];
 // Retour d'une fiche : son jeu de données reste sélectionné si la carte le montre, sinon rien ne l'est
 function backToMap() {
   S.mapStale = false;

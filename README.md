@@ -22,6 +22,7 @@ autonomous boat) and from partners, checked, mapped and downloadable.
   `#fiche/station/<short-name>`): Chart, Data, Download, Reproduce (instrument, calibration,
   original file, checks, code used) and Information (citation) tabs.
 - **Report a problem**: each dataset page opens a prefilled GitHub form.
+- **Tools** (`#outils`): the instruments Sailowtech builds, their state, authors and links to their plans.
 - **About** (`#apropos`): who Sailowtech is, what is measured, how a measurement gets published.
 - **English or French**: English by default, the EN / FR button in the header switches the
   interface (the choice is remembered in the browser). Campaign and site names and descriptions
@@ -256,4 +257,5 @@ remains the association's; the libraries loaded from their own servers (Leaflet,
 Plotly, MIT); and the base maps (Esri, swisstopo, OpenStreetMap contributors), which follow their
 providers' terms. The data shown come from [Observatory-data](https://github.com/Sailowtech/Observatory-data),
 each dataset under its own licence. The logo and the photos in `img/` belong to
-Sailowtech and are not covered by the MIT licence.
+Sailowtech and are not covered by the MIT licence, except `img/sailowctd-labo.jpg` (Max Peseux and Tom Romand)
+and `img/sailowbuoy-lac.jpg` (Sara Maisonhaute), cropped from the repositories of these tools, under CC BY 4.0.

@@ -9,11 +9,37 @@ const {
 const FEW_SHARE = 0.05, FEW_ORGANISMS = 100;
 const fewChecked = s => s.organisms_validated > 0
   && (s.organisms_validated < FEW_ORGANISMS || (s.images_total > 0 && s.images_validated / s.images_total < FEW_SHARE));
-// Tri inachevé qui fausse les proportions : texte écrit à la main dans campaign.json (ecotaxa.fixes)
-const sortingText = s => s.sorting
-  ? `<b>${L('Sorting in progress',
-    'Tri en cours')}</b>${L(': ', ' : ')}${esc(L(s.sorting.en || s.sorting.fr, s.sorting.fr || s.sorting.en))}`
+// Tri inachevé : plus de 5 % des images attendent encore une personne (images_to_check, écrit par l'import EcoTaxa).
+// L'avertissement apparaît et disparaît donc tout seul ; ecotaxa.fixes peut seulement en préciser la raison (sorting).
+const SORTED_SHARE = 0.05;
+const toCheck = s => s.images_to_check ?? (s.images_total || 0) - (s.images_validated || 0);
+const inProgress = s => s.images_total > 0 && toCheck(s) / s.images_total > SORTED_SHARE;
+const sortingWhy = s => s.sorting
+  ? esc(cap(L(s.sorting.en || s.sorting.fr, s.sorting.fr || s.sorting.en)))
+  : L('The shares may still change.', 'Les parts peuvent encore changer.');
+const sortingHead = () => `<b>${L('Sorting in progress', 'Tri en cours')}</b>${L(': ', ' : ')}`;
+const leftPct = (left, total) => `${Math.round(100 * left / total)} %`;
+const leftTxt = (left, total) => L(`${n0(left)} of ${n0(total)} images still to be checked (${leftPct(left, total)}).`,
+  `${n0(left)} images sur ${n0(total)} restent à vérifier (${leftPct(left, total)}).`);
+const sortingText = s => inProgress(s)
+  ? `${sortingHead()}${leftTxt(toCheck(s), s.images_total)} ${sortingWhy(s)}`
   : '';
+// Le même avertissement pour plusieurs échantillons d'un lieu : une ligne par raison
+function sortingList(samples) {
+  const by = new Map();
+  for (const s of samples.filter(inProgress)) by.set(sortingWhy(s), [...by.get(sortingWhy(s)) || [], s]);
+  return [...by].map(([why, l]) => `${sortingHead()}${l.map(s =>
+    `${esc(s.id)} (${L(`${leftPct(toCheck(s), s.images_total)} to check`, `${leftPct(toCheck(s), s.images_total)} à vérifier`)})`)
+    .join(', ')}. ${why}`);
+}
+// … et pour une campagne entière
+function sortingCamp(c) {
+  const all = c.kind === 'plankton' ? c.samples || [] : [], l = all.filter(inProgress);
+  if (!l.length) return '';
+  const sum = f => all.reduce((a, s) => a + f(s), 0);
+  return `${sortingHead()}${leftTxt(sum(toCheck), sum(s => s.images_total || 0))} ${
+    L('The shares may still change.', 'Les parts peuvent encore changer.')}`;
+}
 const FEW_WHY = () => L('The proportions are only indicative and may not represent the lake.',
   'Les proportions sont indicatives et ne représentent pas forcément le lac.');
 
@@ -49,7 +75,7 @@ async function loadPlankton() {
   const l = await Promise.all(pub().filter(c => c.kind === 'plankton').map(async c => {
     const R = await rows(c.id);
     return (c.samples || []).map(x => ({ cid: c.id, id: x.id, lat: +x.lat, lon: +x.lon, t: x.time_utc,
-      n: x.organisms_validated, mesh: c.net_mesh_um, partial: !!x.sorting || fewChecked(x), zone: zoneAt(+x.lon, +x.lat),
+      n: x.organisms_validated, mesh: c.net_mesh_um, partial: inProgress(x) || fewChecked(x), zone: zoneAt(+x.lon, +x.lat),
       vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id && r.quality_flag !== 4)
         .map(r => [r.variable, +r.value])) }))
         .filter(x => Object.keys(x.vals).length);
@@ -337,7 +363,7 @@ function renderSamplePanel(c, R, p) {
         'Échantillon suivant')}" ${idx < n - 1 ? '' : 'disabled'}>›</button>
     </div>` : ''}
     <h3 class="h4">${L('In this sample', 'Dans cet échantillon')}</h3>
-    ${img && cur.sorting ? `<p class="few">${sortingText(cur)}</p>` : ''}
+    ${img && inProgress(cur) ? `<p class="few">${sortingText(cur)}</p>` : ''}
     ${img && fewChecked(cur)
       ? `<p class="few"><b>${L('Few images checked',
         'Peu d’images vérifiées')}</b>${L(': ',
@@ -407,7 +433,7 @@ function renderSamplePanel(c, R, p) {
 }
 
 Object.assign(Obs, {
-  renderPlanktonMap, setMode, fewChecked, sortingText, FEW_WHY, composition, renderLakesPanel,
+  renderPlanktonMap, setMode, fewChecked, sortingText, sortingList, sortingCamp, FEW_WHY, composition, renderLakesPanel,
   renderSamplePanel, renderTaxa
 });
 })();

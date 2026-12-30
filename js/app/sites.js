@@ -2,7 +2,7 @@
 (function () {
 const {
   L, createMap, CONFIG, point, esc, pl, TXT, fDate, $, n2, n0, fDT, n1, siteById, S, siteVisits, panelEl,
-  ptsTxt, ficheHash, rows, siteOf, distM, castsOf, profileBins, fewChecked, sortingText, FEW_WHY,
+  ptsTxt, ficheHash, rows, siteOf, distM, castsOf, profileBins, fewChecked, sortingList, FEW_WHY,
   composition, openCampaign, setTitle
 } = Obs;
 
@@ -88,13 +88,13 @@ async function renderSitePlankton(s, v) {
   const list = (await Promise.all(v.filter(x => x.c.kind === 'plankton').map(async ({ c }) => {
     const R = await rows(c.id);
     return (c.samples || []).filter(x => siteOf(x.lat, x.lon)?.id === s.id)
-      .map(x => ({ t: x.time_utc, id: x.id, few: fewChecked(x), sorting: sortingText(x),
+      .map(x => ({ t: x.time_utc, id: x.id, few: fewChecked(x), sample: x,
         name: `${x.id} (${n0(x.organisms_validated)})`,
         vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id).map(r => [r.variable, +r.value])) }));
   }))).flat().sort((a, b) => a.t < b.t ? -1 : 1);
   if (!el.isConnected) return;
   const few = list.filter(x => x.few), w = $('#lfew');
-  const warn = list.filter(x => x.sorting).map(x => `${esc(x.id)} – ${x.sorting}`);
+  const warn = sortingList(list.map(x => x.sample));
   if (few.length)
     warn.unshift(`<b>${L('Few images checked',
       'Peu d’images vérifiées')}</b> ${few.length === list.length && few.length > 1
