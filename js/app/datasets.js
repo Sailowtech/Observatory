@@ -4,7 +4,7 @@ const {
   L, createMap, CONFIG, line, point, repoUrl, issueUrl, fDate, toast, $, TXT, esc, badge, n0, checksHTML,
   fDT, n2, descHtml, descShort, fail, startOf, permSt, S, camp, isLive, liveBadge, ficheHash, stOf, posOf,
   rows, varsOf, dataBase, ficheUrl, nOf, pub, renderPanel, calTxt, depsHTML, calibLine, csvCell, saveCsv,
-  newestFirst, periodButtons, setTitle
+  newestFirst, periodButtons, setTitle, contentTxt
 } = Obs;
 
 function parseFiche() {
@@ -143,8 +143,9 @@ function tabDownload(f) {
     const url = `${b}campaigns/${f.c.id}/data.csv`;
     return `<div class="cols2"><div>
       <h3 class="h4">${L('CSV file',
-        'Fichier CSV')}</h3><p>${L('All the measurements of the campaign, in the site’s standard format, with their quality flag.',
-          'Toutes les mesures de la campagne, au format standard du site, avec leur drapeau qualité.')}</p>
+        'Fichier CSV')}</h3><p>${L('All the measurements of the campaign, in the site’s standard format, with their quality flag',
+          'Toutes les mesures de la campagne, au format standard du site, avec leur drapeau qualité')} (${L(`${n0(nOf(f.c.id))} rows`,
+            `${n0(nOf(f.c.id))} lignes`)}).</p>
       <div class="row"><button class="pri" data-dl="${esc(f.c.id)}">${L('Download CSV',
         'Télécharger le CSV')}</button>${f.c.raw_file && S.be.fileUrl('')
           ? `<a class="btn" href="${esc(S.be.fileUrl(`campaigns/${f.c.id}/${f.c.raw_file}`))}">${L('Original file',
@@ -294,7 +295,7 @@ function tabInfo(f) {
           'Période')}</span><b>${t0 ? fDT(t0) + (t1 && t1 !== t0 ? ' – ' + fDT(t1) : '') : '–'}</b></div>
         <div><span>Positions</span><b>${st.length}</b></div>
         ${depth ? `<div><span>${L('Max depth', 'Profondeur max')}</span><b>${n2(depth)} m</b></div>` : ''}
-        <div><span>${L('Measurements', 'Mesures')}</span><b>${n0(nOf(c.id))}</b></div>
+        <div><span>${L('Content', 'Contenu')}</span><b>${contentTxt(c)}</b></div>
         <div><span>Instrument</span><b>${esc(c.instrument)}${c.serial_number
           ? ` (${esc(c.serial_number)})`
           : ''}</b></div>
@@ -356,8 +357,8 @@ function renderCampaigns() {
       : ''}</td>
     <td data-l="Type">${TXT.KIND[c.kind]}</td><td data-l="Date">${startOf(c.id)
       ? fDate(startOf(c.id))
-      : ''}</td><td data-l="Organisation">${esc(c.organization)}</td><td data-l="Instrument">${esc(c.instrument)}</td><td data-l="${L('Measurements',
-        'Mesures')}">${n0(nOf(c.id))}</td>
+      : ''}</td><td data-l="Organisation">${esc(c.organization)}</td><td data-l="Instrument">${esc(c.instrument)}</td><td data-l="${L('Content',
+        'Contenu')}">${contentTxt(c)}</td>
     <td><div class="row"><a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">${L('Details',
       'Fiche')}</a><button data-open="${esc(c.id)}">${L('Map',
         'Carte')}</button><button data-dl="${esc(c.id)}">CSV</button><button data-cite="${esc(c.id)}">${L('Cite',

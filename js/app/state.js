@@ -1,7 +1,7 @@
 // État du site (S) et accès aux données chargées : campagnes, stations, lieux, période choisie, zones de la carte.
 (function () {
 const {
-  zoneOf, L, $, key, esc, n1, TXT
+  zoneOf, L, $, key, esc, n0, n1, pl, TXT
 } = Obs;
 
 // Tout ce que les pages partagent
@@ -44,6 +44,15 @@ const camp = id => S.camps.find(c => c.id === id);
 const pub = () => S.camps.filter(c => c.status === 'validated');
 const stOf = cid => S.stations.filter(s => s.campaign_id === cid);
 const nOf = cid => stOf(cid).reduce((a, s) => a + +s.n, 0);
+// Ce qu'une campagne contient, compté selon son type : une ligne de fichier ne veut pas dire la même chose
+// pour une sonde (un instant) et pour le plancton (une espèce dans un échantillon).
+const samplesOf = c => c.samples?.length || stOf(c.id).length;
+const imagesOf = c => (c.samples || []).reduce((a, x) => a + (+x.images_validated || 0), 0);
+const profilesOf = c => c.profiles ?? stOf(c.id).length;
+const contentTxt = c => c.kind === 'profile' ? pl(profilesOf(c), 'profile', 'profil')
+  : c.kind === 'plankton' || c.kind === 'sample' ? pl(samplesOf(c), 'sample', 'échantillon')
+    + (imagesOf(c) ? L(`, ${n0(imagesOf(c))} checked images`, `, ${n0(imagesOf(c))} images vérifiées`) : '')
+  : L(`${n0(nOf(c.id))} measurements`, `${n0(nOf(c.id))} mesures`);
 const permSt = sid => S.perm.find(s => s.id === sid);
 const latestOf = sid => S.latest.filter(m => m.station_id === sid);
 const lastTime = sid => latestOf(sid).reduce((a, m) => !a || m.time > a ? m.time : a, null);
@@ -128,23 +137,6 @@ function rows(cid) {
   return S.cache.get(cid);
 }
 
-// Profils d'une campagne : même position, mais séparés s'il y a plus de 5 min sans mesure
-// (plusieurs descentes au même endroit). Renvoie r => identifiant « position|numéro ».
-function castsOf(R) {
-  const byPos = new Map(), id = new Map();
-  for (const r of R) { const k = key(r.lat, r.lon); if (!byPos.has(k)) byPos.set(k, []); byPos.get(k).push(r); }
-  for (const [k, g] of byPos) {
-    const times = [...new Set(g.map(r => r.time))].sort();
-    let n = 0, prev = null;
-    for (const t of times) {
-      if (prev && Date.parse(t) - Date.parse(prev) > 300e3) n++;
-      id.set(k + '@' + t, `${k}|${n}`);
-      prev = t;
-    }
-  }
-  return r => id.get(key(r.lat, r.lon) + '@' + r.time);
-}
-
 // Profil lisible : médiane par tranche de profondeur (descente, palier et remontée confondus).
 // Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles.
 function profileBins(rows, step) {
@@ -202,10 +194,10 @@ const SITE_NAME = document.title;
 const setTitle = page => { document.title = page ? `${page} – ${SITE_NAME}` : SITE_NAME; };
 
 Object.assign(Obs, {
-  newestFirst, periodButtons, setTitle,
+  newestFirst, periodButtons, setTitle, samplesOf, imagesOf, profilesOf, contentTxt,
   S, pub, nOf, isLive, startOf, rows, zoneAt, LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM,
   stOf, AT_SITE, ZONE_PX, siteById, GROUP_ZOOM, posOf, latestOf, posAtSite, camp, siteVisits, panelEl, ptsTxt,
-  ficheHash, distM, castsOf, profileBins, permSt, liveBadge, tilesLine, curMap, varsOf, lastTime, dataBase,
+  ficheHash, distM, profileBins, permSt, liveBadge, tilesLine, curMap, varsOf, lastTime, dataBase,
   ficheUrl, selInSpan
 });
 })();

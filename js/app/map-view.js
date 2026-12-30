@@ -1,18 +1,23 @@
 // Page Carte : en-tête, filtres, points et étiquettes, sélection.
 (function () {
 const {
-  L, line, point, localName, $, n0, esc, key, n1, n2, S, pub, nOf, isLive, SITE_ZOOM, inSpan, stOf, AT_SITE,
+  L, line, point, localName, $, n0, esc, key, n1, n2, S, pub, samplesOf, imagesOf, profilesOf, isLive, SITE_ZOOM, inSpan, stOf, AT_SITE,
   siteOf, zoneAt, LAKE_ZOOM, ZONE_PX, SECTOR_ZOOM, sectorAt, siteById, GROUP_ZOOM, posOf, latestOf,
   posAtSite, camp, permSt, renderPlanktonMap, setMode, newestFirst
 } = Obs;
 
 function renderHeader() {
-  const val = pub(), n = val.reduce((a, c) => a + nOf(c.id), 0), live = S.perm.filter(isLive).length;
-  $('#kpis').innerHTML = `<div class="kpi"><b>${val.length}</b><span>${L('validated campaigns',
-    'campagnes validées')}</span></div>
-    <div class="kpi"><b>${n0(n)}</b><span>${L('open measurements', 'mesures ouvertes')}</span></div>
-    <div class="kpi"><b>${live}</b><span>${L(`active station${live > 1 ? 's' : ''}`,
-      `station${live > 1 ? 's' : ''} active${live > 1 ? 's' : ''}`)}</span></div>`;
+  const val = pub(), of = kind => val.filter(c => c.kind === kind), sum = (l, f) => l.reduce((a, c) => a + f(c), 0);
+  const casts = sum(of('profile'), profilesOf), smp = sum(of('plankton'), samplesOf), img = sum(of('plankton'), imagesOf),
+    live = S.perm.filter(isLive).length, s = n => n > 1 ? 's' : '';
+  $('#kpis').innerHTML = [
+    [val.length, L(`campaign${s(val.length)}`, `campagne${s(val.length)}`)],
+    [casts, L(`probe profile${s(casts)}`, `profil${s(casts)} de sonde`)],
+    [smp, L(`plankton sample${s(smp)}`, `échantillon${s(smp)} de plancton`)],
+    [img, L(`checked image${s(img)}`, `image${s(img)} vérifiée${s(img)}`)],
+    [live, L(`active station${s(live)}`, `station${s(live)} active${s(live)}`)]
+  ].filter(([n], i) => n || !i)          // un compteur à zéro n'apprend rien
+    .map(([n, t]) => `<div class="kpi"><b>${n0(n)}</b><span>${t}</span></div>`).join('');
 }
 
 // ---- carte

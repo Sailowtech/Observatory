@@ -326,5 +326,29 @@ function bucketize(arr, bucket_s) {
     .map(([k, s]) => ({ time: iso(k), value: s.sum / s.n, vmin: s.min, vmax: s.max, n: s.n, quality_flag: 1,
       qc_reason: null }));
 }
-  Object.assign(Obs, { parseDelimited, parseTime, readTable, zoneOf, runChecks, bucketize });
+  const key = (lat, lon) => (+lat).toFixed(5) + ',' + (+lon).toFixed(5);
+
+  // Profils d'une campagne : même position, mais séparés s'il y a plus de 5 min sans mesure
+  // (plusieurs descentes au même endroit). Renvoie r => identifiant « position|numéro ».
+  function castsOf(R) {
+    const byPos = new Map(), id = new Map();
+    for (const r of R) { const k = key(r.lat, r.lon); if (!byPos.has(k)) byPos.set(k, []); byPos.get(k).push(r); }
+    for (const [k, g] of byPos) {
+      const times = [...new Set(g.map(r => r.time))].sort();
+      let n = 0, prev = null;
+      for (const t of times) {
+        if (prev && Date.parse(t) - Date.parse(prev) > 300e3) n++;
+        id.set(k + '@' + t, `${k}|${n}`);
+        prev = t;
+      }
+    }
+    return r => id.get(key(r.lat, r.lon) + '@' + r.time);
+  }
+
+  // Nombre de profils, sans les mesures mauvaises (lu aussi par tools/build.mjs du dépôt de données)
+  function countCasts(R) {
+    const ok = R.filter(r => +r.quality_flag !== 4);
+    return new Set(ok.map(castsOf(ok))).size;
+  }
+  Object.assign(Obs, { parseDelimited, parseTime, readTable, zoneOf, runChecks, bucketize, key, castsOf, countCasts });
 })();

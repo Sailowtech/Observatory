@@ -21,7 +21,6 @@ const n2 = v => (+(+v).toFixed(2)).toLocaleString(loc());
 // petites valeurs (ng/g) : 3 chiffres significatifs
 const n2s = v => v >= 10 ? n1(v) : (+(+v).toPrecision(3)).toLocaleString(loc());
 const pl = (n, en, fr) => `${n} ${L(en, fr)}${n > 1 ? 's' : ''}`;   // « 3 profiles », « 3 profils »
-const key = (lat, lon) => (+lat).toFixed(5) + ',' + (+lon).toFixed(5);
 function texts() {
   TXT.KIND = L({ profile: 'Vertical profiles', track: 'Track', fixed: 'Fixed station', sample: 'Samples',
     plankton: 'Plankton' },
@@ -97,7 +96,7 @@ function saveCsv(name, lines) {
 
 Object.assign(Obs, {
   calibLine, csvCell, saveCsv,
-  $, key, n0, esc, fail, fDate, fMonth, n1, n2, pl, fDT, descHtml, badge, cap, n2s, fAgo, toast, checksHTML,
+  $, n0, esc, fail, fDate, fMonth, n1, n2, pl, fDT, descHtml, badge, cap, n2s, fAgo, toast, checksHTML,
   descShort, texts, TXT
 });
 })();
