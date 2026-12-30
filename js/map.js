@@ -214,6 +214,7 @@ function ringSvg(r) {
 
 // Repère d'un point de mesure : pastille de couleur et pictogramme. Couleurs : css/style.css ; dessins : index.html
 const FAR_ZOOM = 9;
+const BUBBLE_ZOOM = 12;      // le zoom où les échantillons affichent leur nom (SITE_ZOOM, js/app/state.js)
 const markIcon = kind => `<span class="mk ${kind}"><svg aria-hidden="true"><use href="#mk-${kind}"/></svg></span>`;
 
 // Petite bulle posée sur le bord d'un anneau : mois à gauche, maille du filet à droite
@@ -258,12 +259,12 @@ function createMap(el, cfg, onSelect, onZoom) {
   // vue large : les repères se réduisent à de petits points (css/style.css)
   const far = () => el.classList.toggle('far', map.getZoom() < FAR_ZOOM);
   map.on('zoomend', far); far();
-  // Bulles des anneaux : utiles pour comparer, donc cachées (légende comprise) quand tous les anneaux à l'écran ont
-  // le même mois et la même maille
+  // Bulles des anneaux : de près, toujours affichées ; de plus loin, cachées (légende comprise) quand tous les
+  // anneaux à l'écran ont le même mois et la même maille
   const sameNet = () => {
     const b = map.getBounds(), seen = rings.filter(r => b.contains(r.m.getLatLng()));
     el.parentElement?.classList.toggle('samenet',
-      !seen.some(r => r.mixed) && new Set(seen.map(r => `${r.when}|${r.mesh}`)).size < 2);
+      map.getZoom() < BUBBLE_ZOOM && !seen.some(r => r.mixed) && new Set(seen.map(r => `${r.when}|${r.mesh}`)).size < 2);
   };
   map.on('moveend', sameNet);
   if (onZoom) map.on('zoomend', () => onZoom(map.getZoom()));
