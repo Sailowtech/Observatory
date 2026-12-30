@@ -36,6 +36,12 @@
 <div id="demo" class="demo" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.5M8 4.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
   <span data-fr="Version de démonstration : les données sont fictives.">Demo version: the data are made up.</span></div>
 
+<!-- Pictogrammes des points de mesure : utilisés par la carte (js/map.js) et par ses filtres -->
+<svg style="display:none">
+  <symbol id="mk-profile" viewBox="0 0 24 24"><path d="M5 7c1.6-1.5 2.8-1.5 4.4 0s2.8 1.5 4.4 0S16.6 5.5 19 7M12 11v8M8.7 15.8 12 19l3.3-3.2"/></symbol>
+  <symbol id="mk-sample" viewBox="0 0 24 24"><path d="M12 4.5c3 3.6 4.8 6.2 4.8 9a4.8 4.8 0 0 1-9.6 0c0-2.8 1.8-5.4 4.8-9z" fill="currentColor"/></symbol>
+  <symbol id="mk-plankton" viewBox="0 0 24 24"><path d="M12 5v14M5.9 8.5l12.2 7M18.1 8.5l-12.2 7"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/></symbol>
+</svg>
 <main>
 <section id="v-carte" class="explorer">
   <div class="mapwrap">
@@ -48,11 +54,11 @@
       <label class="lab" for="f-span"><span data-fr="Période">Period</span><select id="f-span"><option value="all">All time</option></select></label>
       <label class="lab" for="f-taxon" id="taxonbox" hidden><span data-fr="Espèce ou groupe">Species or group</span><select id="f-taxon"></select></label>
       <div class="types" id="types">
-        <label class="ck"><input type="checkbox" id="k-profile" checked><span class="dot" style="background:#ff8a1f"></span><span data-fr="Profils">Profiles</span></label>
-        <label class="ck"><input type="checkbox" id="k-track" checked><span class="dot" style="background:#2fb4b6"></span><span data-fr="Trajets">Tracks</span></label>
-        <label class="ck"><input type="checkbox" id="k-sample" checked><span class="dot" style="background:#8a4fd8"></span><span data-fr="Échantillons">Samples</span></label>
-        <label class="ck"><input type="checkbox" id="k-plankton" checked><span class="dot" style="background:#237a32"></span><span data-fr="Plancton">Plankton</span></label>
-        <label class="ck"><input type="checkbox" id="k-fixed" checked><span class="dot dia" style="background:#072b5d"></span>Stations</label>
+        <label class="ck"><input type="checkbox" id="k-profile" checked><span class="mk profile"><svg aria-hidden="true"><use href="#mk-profile"/></svg></span><span data-fr="Profils">Profiles</span></label>
+        <label class="ck"><input type="checkbox" id="k-track" checked><span class="mk track"></span><span data-fr="Trajets">Tracks</span></label>
+        <label class="ck"><input type="checkbox" id="k-sample" checked><span class="mk sample"><svg aria-hidden="true"><use href="#mk-sample"/></svg></span><span data-fr="Échantillons">Samples</span></label>
+        <label class="ck"><input type="checkbox" id="k-plankton" checked><span class="mk plankton"><svg aria-hidden="true"><use href="#mk-plankton"/></svg></span><span data-fr="Plancton">Plankton</span></label>
+        <label class="ck"><input type="checkbox" id="k-fixed" checked><span class="dot dia"></span>Stations</label>
       </div>
     </div>
     <div class="legend" id="legend"></div>

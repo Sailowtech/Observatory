@@ -96,6 +96,7 @@ from a file loaded later, write `Obs.name()` inside a function.
 | Add a lake | one line in `zones.json` (data repository), with its English name (`name_en`) |
 | Add a taxon | one line in `variables.json` (data repository): names, group and EcoTaxa class numbers |
 | Give a taxon its own colour | `MAIN_TAXA` in `js/app/plankton.js`, in the order of `GROUP_COLORS` (`js/charts.js`) |
+| Change a map symbol | its drawing in `index.html` (`mk-profile`, `mk-sample`, `mk-plankton`), its colour at the top of `css/style.css` |
 | Add a measured quantity | one line in `variables.json` (data repository), with its English name (`label_en`) |
 | Change our EcoTaxa project or the licences offered | `settings.json` in the data repository, then its two GitHub forms: its publication stops and says which line if one is forgotten |
 | Change a fixed text (About, Data…) | `index.html`, in both languages |

@@ -9,7 +9,7 @@
 --brand:#1b708a;--brand-soft:#e6f2f5;
 --acc:#ffa83e;--acc-ink:#b8650a;--acc-soft:#fff3e3;
 /* repères de la carte, lus aussi par js/map.js */
---point:#ff8a1f;--sel:#d96b00;--route:#0b4f6c;--track:#2fb4b6;
+--profile:#1f6fc4;--sample:#7a55c2;--plankton:#2e8b57;--sel:#d96b00;--route:#0b4f6c;--track:#2fb4b6;
 --ok:#16868a;--warn:#b8650a;--err:#b83227;
 --top:64px;--r:6px;--shadow:0 2px 10px rgba(7,43,93,.12)}
 *{box-sizing:border-box;min-width:0}
@@ -83,7 +83,7 @@ input[type=file]{font-size:14px;padding:6px 0;border:0}
 .ck{display:inline-flex;gap:8px;align-items:center;min-height:32px;cursor:pointer;font-size:14px;color:var(--ink)}
 .ck input{width:16px;height:16px;accent-color:var(--brand);margin:0}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
-.dot.dia{border-radius:2px;transform:rotate(45deg);width:9px;height:9px}
+.dot.dia{background:var(--ink);border-radius:2px;transform:rotate(45deg);width:9px;height:9px}
 
 /* ---------- explorateur (page carte) */
 .explorer{display:grid;grid-template-columns:minmax(0,1fr) 420px;height:calc(100vh - var(--top) - var(--demo-h,0px));min-height:520px}
@@ -103,6 +103,21 @@ body.has-demo{--demo-h:37px}
 .legend .key i{width:11px;height:11px;border-radius:3px;flex:none}
 .legend .key i.dash{border:1.6px dashed var(--ink);border-radius:50%;width:13px;height:13px}
 .legend .warnline{flex-basis:100%;font-size:12px;line-height:1.4}
+/* points de mesure : pastille et pictogramme, sur la carte et dans ses filtres */
+.mk{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;color:#fff}
+.mk svg{width:72%;height:72%;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.mk.profile{background:var(--profile)}.mk.sample{background:var(--sample)}.mk.plankton{background:var(--plankton)}
+.mk.fixed{background:var(--ink)}
+.mk.track{height:5px;border-radius:3px;background:var(--track)}
+.ptmark{background:none;border:0}
+.ptmark .mk{width:26px;height:26px;border:2px solid #fff;box-shadow:0 1px 4px rgba(7,43,93,.4);transition:transform .12s}
+.ptmark:hover .mk{transform:scale(1.12)}
+.ptmark.on .mk{transform:scale(1.15);box-shadow:0 0 0 3px var(--acc),0 1px 6px rgba(7,43,93,.45)}
+.ptmark:focus-visible{outline:none}.ptmark:focus-visible .mk{outline:2px solid var(--ink);outline-offset:3px}
+.far .ptmark .mk{transform:scale(.46);border-width:3px}
+.far .ptmark .mk svg{display:none}
+.far .ptmark:hover .mk{transform:scale(.6)}
+.far .ptmark.on .mk{transform:scale(.62);box-shadow:0 0 0 5px var(--acc)}
 .ringmark{background:none;border:0}
 .ring{display:block;position:relative;cursor:pointer}
 .ring svg{display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
@@ -295,7 +310,7 @@ details.about[open]>summary{margin-bottom:6px}
 .sitemark{background:none;border:0}
 .sitem{display:inline-flex;align-items:center;gap:6px;transform:translate(0,0);white-space:nowrap;padding:3px 10px 3px 3px;border-radius:16px;background:#fff;border:2px solid var(--route);box-shadow:0 1px 6px rgba(0,0,0,.25);font:600 12px/1 Montserrat,Helvetica,Arial,sans-serif;color:var(--route);cursor:pointer}
 .sitem.ctr{transform:translate(-50%,-50%)}
-.sitem b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--point);color:#fff;font-size:12px}
+.sitem b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--route);color:#fff;font-size:12px}
 .sitem:hover{background:#eef6f8}
 .sitelabel{background:none;border:0}
 .sitelabel span{display:inline-block;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.85);font:600 11px/1.4 Montserrat,Helvetica,Arial,sans-serif;color:var(--route);cursor:pointer}
@@ -312,7 +327,7 @@ details.about[open]>summary{margin-bottom:6px}
 .sitem.zone{font-size:13px;padding:4px 12px 4px 4px;border-color:var(--ink);color:var(--ink)}
 .sitem.zone b{background:var(--ink);min-width:26px;height:26px;border-radius:13px}
 .sitem.zone.on{border-color:var(--acc)}
-.sitem.zone.on b{background:var(--point)}
+.sitem.on b,.sitem.zone.on b{background:var(--sel)}
 /* échantillons */
 table.samp{font-size:13px;margin:4px 0 6px}
 table.samp td{padding:5px 8px}

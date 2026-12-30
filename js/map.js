@@ -9,7 +9,7 @@ const line = (coords, props) => ({ type: 'Feature', geometry: { type: 'LineStrin
 
 // Couleurs des repères : écrites une seule fois, en haut de css/style.css
 const COL = {};
-for (const n of ['ink', 'acc', 'point', 'sel', 'route', 'track'])
+for (const n of ['ink', 'acc', 'sel', 'route', 'track'])
   COL[n] = getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
 
 // Fonds de carte gratuits, sans clé d'API.
@@ -212,6 +212,10 @@ function ringSvg(r) {
   return `<svg width="${2 * c}" height="${2 * c}" viewBox="0 0 ${2 * c} ${2 * c}" aria-hidden="true">${s}</svg>`;
 }
 
+// Repère d'un point de mesure : pastille de couleur et pictogramme. Couleurs : css/style.css ; dessins : index.html
+const FAR_ZOOM = 9;
+const markIcon = kind => `<span class="mk ${kind}"><svg aria-hidden="true"><use href="#mk-${kind}"/></svg></span>`;
+
 function createMap(el, cfg, onSelect, onZoom) {
   // fadeAnimation coupé : sinon, quand le navigateur ralentit l'animation (onglet en arrière-plan),
   // les tuiles du zoom précédent restent affichées (noms de lieux géants et flous)
@@ -247,14 +251,17 @@ function createMap(el, cfg, onSelect, onZoom) {
   let sites = [], selSite = null;
   const gPoints = L.layerGroup().addTo(map), gStations = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map),
     gRings = L.layerGroup().addTo(map);
-  let rings = [];
+  let rings = [], marks = [], ptKey = '';
+  // vue large : les repères se réduisent à de petits points (css/style.css)
+  const far = () => el.classList.toggle('far', map.getZoom() < FAR_ZOOM);
+  map.on('zoomend', far); far();
   if (onZoom) map.on('zoomend', () => onZoom(map.getZoom()));
   const ll = ([lon, lat]) => [lat, lon];
   let stKey = '';
 
   return {
     setData({ points, lines }) {
-      gLines.clearLayers(); gPoints.clearLayers();
+      gLines.clearLayers();
       for (const f of lines) {
         const p = f.properties;
         if (p.kind === 'route') {                       // route du bateau : trait fin, sans clic
@@ -270,21 +277,20 @@ function createMap(el, cfg, onSelect, onZoom) {
           .on('click', e => onSelect({ cid: p.cid, kind: 'track', lat: e.latlng.lat, lon: e.latlng.lng }))
           .addTo(gLines);
       }
-      for (const f of points) {
-        const p = f.properties, fixed = p.kind === 'fixed';
-        L.circleMarker(ll(f.geometry.coordinates),
-          { renderer, radius: fixed ? 8 : 7, color: '#ffffff', weight: 2,
-            fillColor: fixed
-              ? COL.ink
-              : p.kind === 'sample'
-              ? '#8a4fd8'
-              : p.kind === 'plankton'
-              ? '#237a32'
-              : COL.point,
-            fillOpacity: 1 })
+      const key = JSON.stringify(points);
+      if (key === ptKey) return;                        // mêmes points : on garde les repères (et le focus du clavier)
+      ptKey = key;
+      gPoints.clearLayers();
+      marks = points.map(f => {
+        const p = f.properties;
+        const m = L.marker(ll(f.geometry.coordinates),
+          { icon: L.divIcon({ className: 'ptmark', html: markIcon(p.kind), iconSize: [26, 26], iconAnchor: [13, 13] }),
+            title: Obs.TXT.KIND[p.kind], alt: Obs.TXT.KIND[p.kind], keyboard: true, riseOnHover: true,
+            zIndexOffset: -500 })                       // sous les étiquettes des lacs et les stations
           .on('click', () => onSelect({ cid: p.cid, kind: p.kind, lat: p.lat, lon: p.lon }))
           .addTo(gPoints);
-      }
+        return { m, p };
+      });
     },
     // Stations en continu : losange avec la dernière valeur ; anneau animé si elles émettent
     setStations(list) {
@@ -372,13 +378,20 @@ function createMap(el, cfg, onSelect, onZoom) {
       gSel.clearLayers();
       const site = s && s.kind === 'site' ? s.id : null;
       if (site !== selSite) { selSite = site; this.setSites(sites); }
+      const same = p => !!s && p.cid === s.cid && Obs.key(p.lat, p.lon) === Obs.key(s.lat, s.lon);
+      let found = false;                                // le repère choisi grandit et prend un anneau orange
+      for (const { m, p } of marks) {
+        const on = same(p); found = found || on;
+        m.getElement()?.classList.toggle('on', on);
+        m.setZIndexOffset(on ? 500 : -500);
+      }
       if (rings.length) {                               // mode Plancton : l'anneau lui-même passe en orange
         rings.forEach(r => r.m.getElement()?.classList.toggle('on', !!(s && s.cid && r.has(s))));
         return;
       }
       if (site || sites.some(x => x.hot && x.grouped)) return;   // sélection cachée dans une étiquette orange
       // même renderer que les points : un second canvas recouvrirait la carte et bloquerait les clics
-      if (s && s.kind !== 'track' && s.lat != null)
+      if (s && !found && s.kind !== 'track' && s.lat != null)
         L.circleMarker([s.lat, s.lon],
           { renderer, radius: s.kind === 'station' ? 17 : 13, color: COL.acc, weight: 3, fill: false,
             interactive: false })
