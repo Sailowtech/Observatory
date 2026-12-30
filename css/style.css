@@ -124,6 +124,9 @@ body.has-demo{--demo-h:37px}
 .ring text{font:700 14px Montserrat,Helvetica,Arial,sans-serif;fill:var(--ink)}
 .ring .edge{stroke:var(--ink)}
 .ring>span{position:absolute;top:100%;left:50%;transform:translate(-50%,-3px);white-space:nowrap;padding:3px 7px;border-radius:9px;background:rgba(255,255,255,.94);color:var(--ink);font:600 12px/1 Montserrat,Helvetica,Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.ring>span{text-align:center}
+.ring small{display:block;margin-top:3px;font-size:10.5px;font-weight:500;color:var(--ink2)}
+.ring small.mixed{color:var(--acc-ink);font-weight:600}
 .ringmark.on .edge{stroke:var(--acc);stroke-width:3.5}
 .explorer .legend{position:absolute;left:12px;bottom:28px;z-index:500;margin:0;background:var(--raised);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:6px 12px;max-width:calc(100% - 24px);min-height:0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;color:var(--mute);margin-top:10px;min-height:22px}

@@ -12,6 +12,7 @@ const esc = s => String(s ?? '')
 const TZ = 'Europe/Zurich';
 const fDate = t => new Date(t).toLocaleDateString(loc(),
   { day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ });
+const fMonth = t => new Date(t).toLocaleDateString(loc(), { month: 'short', year: 'numeric', timeZone: TZ });
 const fDT = t => new Date(t).toLocaleString(loc(),
   { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: TZ });
 const n0 = v => Math.round(v).toLocaleString(loc());
@@ -96,7 +97,7 @@ function saveCsv(name, lines) {
 
 Object.assign(Obs, {
   calibLine, csvCell, saveCsv,
-  $, key, n0, esc, fail, fDate, n1, n2, pl, fDT, descHtml, badge, cap, n2s, fAgo, toast, checksHTML,
+  $, key, n0, esc, fail, fDate, fMonth, n1, n2, pl, fDT, descHtml, badge, cap, n2s, fAgo, toast, checksHTML,
   descShort, texts, TXT
 });
 })();

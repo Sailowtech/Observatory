@@ -357,7 +357,13 @@ function createMap(el, cfg, onSelect, onZoom) {
       gRings.clearLayers();
       rings = list.map(r => {
         const n = (r.group ? 27 : 18) * 2 + 10;
-        const html = `<span class="ring">${ringSvg(r)}${r.label ? `<span>${r.label}</span>` : ''}</span>`;
+        const html = `<span class="ring">${ringSvg(r)}${r.label
+          ? `<span>${r.label}${!r.when
+            ? ''
+            : r.mixed                                   // filets différents réunis : signalé en orange
+            ? `<small>${r.when}</small><small class="mixed">${r.mesh}</small>`
+            : `<small>${r.when}${r.mesh ? ' · ' + r.mesh : ''}</small>`}</span>`
+          : ''}</span>`;
         const m = L.marker([r.lat, r.lon],
           { icon: L.divIcon({ className: 'ringmark', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2] }),
             title: r.title, alt: r.title, keyboard: true, riseOnHover: true })

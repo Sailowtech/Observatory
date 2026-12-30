@@ -1,7 +1,7 @@
 // Plancton : couleurs des taxons, composition des échantillons, mode Plancton de la carte, panneau d’un échantillon.
 (function () {
 const {
-  L, localName, $, n0, fail, fDate, esc, key, cap, TXT, badge, fDT, n1, n2, n2s, S, pub, rows, zoneAt,
+  L, localName, $, n0, fail, fDate, fMonth, esc, key, cap, TXT, badge, fDT, n1, n2, n2s, S, pub, rows, zoneAt,
   LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM
 } = Obs;
 
@@ -49,7 +49,7 @@ async function loadPlankton() {
   const l = await Promise.all(pub().filter(c => c.kind === 'plankton').map(async c => {
     const R = await rows(c.id);
     return (c.samples || []).map(x => ({ cid: c.id, id: x.id, lat: +x.lat, lon: +x.lon, t: x.time_utc,
-      n: x.organisms_validated, partial: !!x.sorting || fewChecked(x), zone: zoneAt(+x.lon, +x.lat),
+      n: x.organisms_validated, mesh: c.net_mesh_um, partial: !!x.sorting || fewChecked(x), zone: zoneAt(+x.lon, +x.lat),
       vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id && r.quality_flag !== 4)
         .map(r => [r.variable, +r.value])) }))
         .filter(x => Object.keys(x.vals).length);
@@ -106,6 +106,16 @@ function ringGroups(list) {
   return out.map(o => ({ ...o, tag: o.name && out.filter(x => x.name === o.name).length === 1 ? o.name : null }));
 }
 
+// Ce qui aide à comparer deux anneaux : le mois et la maille du filet (campaign.json, net_mesh_um)
+const and = l => l.length < 3 ? l.join(L(' and ', ' et ')) : `${l[0]} – ${l.at(-1)}`;
+const monthsOf = l => and([...new Set(l.slice().sort((a, b) => a.t < b.t ? -1 : 1).map(s => fMonth(s.t)))]);
+const meshesOf = l => [...new Set(l.map(s => s.mesh).filter(Boolean))].sort((a, b) => a - b);
+const microns = l => meshesOf(l).length ? `${and(meshesOf(l))} µm` : '';
+const meshText = l => {
+  const m = meshesOf(l);
+  return m.length ? L(`${m.length > 1 ? 'nets' : 'net'} ${microns(l)}`, `${m.length > 1 ? 'filets' : 'filet'} ${microns(l)}`) : '';
+};
+
 const pct = v => `${v > 0 && v < 1 ? '< 1' : n0(v)} %`;
 let plkTok = 0;
 async function renderPlanktonMap(fit) {
@@ -136,7 +146,9 @@ async function renderPlanktonMap(fit) {
         color: MAIN_TAXA.includes(tx) ? taxonColor(tx) : 'var(--brand)' } }
           : { parts: inOrder(sh).map(k => ({ share: sh[k], color: taxonColor(k) })) }),
       label: tx ? `${name ? name + ' · ' : ''}${pct(vals[tx] || 0)}` : name,
-      title: `${head}. ${text}${partial ? L('. Sorting in progress', '. Tri en cours') : ''}`,
+      // sous un nom de lieu seulement : de près, tous les échantillons d'une sortie répéteraient la même chose
+      ...(many && o.tag ? { when: monthsOf(o.l), mesh: microns(o.l), mixed: meshesOf(o.l).length > 1 } : {}),
+      title: `${[head, many && monthsOf(o.l), meshText(o.l)].filter(Boolean).join(', ')}. ${text}${partial ? L('. Sorting in progress', '. Tri en cours') : ''}`,
       has: s => o.l.some(x => x.cid === s.cid && (s.cast ? x.id === s.cast : key(x.lat, x.lon) === key(s.lat, s.lon))),
       open: () => {
         const spread = new Set(o.l.map(s => key(s.lat, s.lon))).size > 1;
@@ -177,8 +189,8 @@ function planktonLegend(list) {
     + (list.some(s => s.partial)
       ? `<span class="key"><i class="dash"></i>${L('sorting in progress', 'tri en cours')}</span>`
       : '')
-    + `<span class="warnline">${L('Nets, seasons and progress of the sorting differ: compare lakes with care.',
-      'Filets, saisons et avancement du tri diffèrent : à comparer avec prudence.')}</span>`;
+    + `<span class="warnline">${L('Under the names: month and mesh of the net (µm). A finer net keeps smaller organisms: compare rings with the same mesh and the same season.',
+      'Sous les noms : le mois et la maille du filet (µm). Un filet plus fin retient des organismes plus petits : comparez des anneaux de même maille et de même saison.')}</span>`;
 }
 
 // Panneau de droite sans sélection : une barre par lac
@@ -189,23 +201,24 @@ async function renderLakesPanel(p, tok) {
   if (tok !== S.panelTok || S.mode !== 'plankton') return;
   const by = new Map();
   for (const s of all.filter(s => inSpan(s.t))) {
-    const k = s.zone || L('Elsewhere', 'Ailleurs');
+    const k = `${s.zone || ''}|${s.cid}`;            // une barre par sortie : même saison et même filet
     if (!by.has(k)) by.set(k, []);
     by.get(k).push(s);
   }
-  p.innerHTML = `<h2>${L('Plankton by lake', 'Plancton par lac')}</h2>
+  p.innerHTML = `<h2>${L('Plankton by outing', 'Plancton par sortie')}</h2>
     <p>${L('Click a ring on the map to zoom in, then to open a sample.',
       'Cliquez sur un anneau de la carte pour vous approcher, puis pour ouvrir un échantillon.')}</p>
     ${by.size ? `<div id="zcomp" class="chart"></div>
-    <p class="note caption">${L('Mean of the samples of each lake (number in brackets), among the organisms checked by a person. These are shares, not quantities.',
-      'Moyenne des échantillons de chaque lac (nombre entre parenthèses), parmi les organismes vérifiés par une personne. Ce sont des parts, pas des quantités.')}</p>
-    <p class="few">${L('<b>To compare with care:</b> the nets, the seasons and the progress of the sorting are not the same from one lake to another.',
-      '<b>À comparer avec prudence :</b> les filets, les saisons et l’avancement du tri ne sont pas les mêmes d’un lac à l’autre.')}</p>`
+    <p class="note caption">${L('Mean of the samples of each outing (number in brackets), among the organisms checked by a person. These are shares, not quantities.',
+      'Moyenne des échantillons de chaque sortie (nombre entre parenthèses), parmi les organismes vérifiés par une personne. Ce sont des parts, pas des quantités.')}</p>
+    <p class="few">${L('<b>To compare with care:</b> the net mesh is written under each bar. A finer net keeps smaller organisms. The seasons and the progress of the sorting differ too.',
+      '<b>À comparer avec prudence :</b> la maille du filet est écrite sous chaque barre. Un filet plus fin retient des organismes plus petits. Les saisons et l’avancement du tri diffèrent aussi.')}</p>`
     : `<p class="note">${NO_SAMPLE()}</p>`}`;
   if (by.size)
     composition($('#zcomp'),
-      [...by].sort((a, b) => b[1].length - a[1].length)
-        .map(([k, l]) => ({ name: `${localName(k)} (${l.length})`, vals: meanVals(l) })));
+      [...by.values()].sort((a, b) => a[0].t < b[0].t ? -1 : 1)
+        .map(l => ({ name: [l[0].zone ? localName(l[0].zone) : L('Elsewhere', 'Ailleurs'), monthsOf(l),
+          `${meshText(l)} (${l.length})`.trim()].map(esc).join('<br>'), vals: meanVals(l) })));
 }
 
 // Vignettes EcoTaxa : quelques images vérifiées par taxon, servies par EcoTaxa
@@ -285,6 +298,9 @@ function renderSamplePanel(c, R, p) {
         : ''}
       ${img && cur.organisms_validated != null
         ? `<div><span>${L('Organisms counted', 'Organismes comptés')}</span><b>${n0(cur.organisms_validated)}</b></div>`
+        : ''}
+      ${img && c.net_mesh_um
+        ? `<div><span>${L('Net mesh', 'Maille du filet')}</span><b>${n0(c.net_mesh_um)} µm</b></div>`
         : ''}
       ${img && cur.volume_filtered_l != null
         ? `<div><span>${L('Water filtered', 'Eau filtrée')}</span><b>${n1(cur.volume_filtered_l / 1000)} m³</b></div>`

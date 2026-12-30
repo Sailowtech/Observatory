@@ -146,6 +146,7 @@ function samplesChart(el, items, yTitle, unit) {
 const GROUP_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'], OTHER_COLOR = '#5b6673';
 function compositionChart(el, samples, groups) {
   const acc = color('--acc'), x = samples.map(s => s.name);
+  const flat = x.length < 5 && x.some(n => n.includes('<br>'));   // noms sur plusieurs lignes : écrits droit
   const data = groups.map((g, i) => ({
     type: 'bar', name: g.label, x, y: samples.map(s => s.shares[g.key] || 0),
     marker: { color: g.color || (g.key === '_other' ? OTHER_COLOR : GROUP_COLORS[i]),
@@ -155,7 +156,7 @@ function compositionChart(el, samples, groups) {
   Plotly.react(el, data, layout({ barmode: 'stack', bargap: .25, showlegend: true,
     legend: { orientation: 'h', x: 0, y: -0.42, yanchor: 'top', font: { size: 11 }, traceorder: 'normal' },
     margin: { l: 48, r: 12, t: 8, b: 120 },
-    xaxis: { tickangle: -45, tickfont: { size: 10 }, type: 'category', tickvals: x,
+    xaxis: { tickangle: flat ? 0 : -45, tickfont: { size: 10 }, type: 'category', tickvals: x,
       ticktext: samples.map(s => s.main ? `<b><span style="color:${acc}">${s.name}</span></b>` : s.name) },
     yaxis: { title: { text: '%' }, range: [0, 100], ticksuffix: '' } }), OPTS);
 }
