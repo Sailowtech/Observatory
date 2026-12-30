@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this site or its code, please cite it as below. To cite data, use the citation given on each dataset's page."
+type: software
+title: "Sailowtech Observatory"
+abstract: >-
+  Open-data website of the Sailowtech association: it maps, checks and shares
+  lake measurements, from CTD profiles to plankton samples.
+authors:
+  - given-names: Tom
+    family-names: Romand
+    orcid: "https://orcid.org/0009-0000-9888-7452"
+  - name: Sailowtech
+url: "https://sailowtech.github.io/Observatory/"
+repository-code: "https://github.com/Sailowtech/Observatory"
+license: MIT

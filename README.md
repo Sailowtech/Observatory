@@ -242,6 +242,12 @@ s = s[s.quality_flag == 1]
 - Alerts when a station has been silent for more than a few hours.
 - NetCDF export for Datalakes (Eawag).
 
+## Author
+
+Designed and developed by **Tom Romand** ([@Stadivarius](https://github.com/Stadivarius)) for the
+[Sailowtech](https://sailowtech.ch) association. To cite the site, use GitHub's "Cite this repository"
+button (from [CITATION.cff](CITATION.cff)); to cite data, use the citation given on each dataset's page.
+
 ## Licence
 
 The code of this site is under the [MIT licence](LICENSE): free to reuse, modify and redistribute,
