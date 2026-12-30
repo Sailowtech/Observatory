@@ -106,7 +106,7 @@ function ringGroups(list) {
   return out.map(o => ({ ...o, tag: o.name && out.filter(x => x.name === o.name).length === 1 ? o.name : null }));
 }
 
-// Ce qui aide à comparer deux anneaux : le mois et la maille du filet (campaign.json, net_mesh_um)
+// Ce qui aide à comparer deux anneaux : le mois et la maille du filet (campaign.json, net_mesh_um ; « ? » si inconnue)
 const and = l => l.length < 3 ? l.join(L(' and ', ' et ')) : `${l[0]} – ${l.at(-1)}`;
 const monthsOf = l => and([...new Set(l.slice().sort((a, b) => a.t < b.t ? -1 : 1).map(s => fMonth(s.t)))]);
 const meshesOf = l => [...new Set(l.map(s => s.mesh).filter(Boolean))].sort((a, b) => a - b);
@@ -115,9 +115,12 @@ const monthBubble = l => {
   const m = l.map(s => s.t).sort().map(t => fMonth(t).split(' ')[0]);
   return m[0] === m.at(-1) ? m[0] : `${m[0]}–${m.at(-1)}`;
 };
+const noMesh = l => l.some(s => !s.mesh);
+const meshBubble = l => [...meshesOf(l), ...(noMesh(l) ? ['?'] : [])];
 const meshText = l => {
   const m = meshesOf(l);
-  return m.length ? L(`${m.length > 1 ? 'nets' : 'net'} ${and(m)} µm`, `${m.length > 1 ? 'filets' : 'filet'} ${and(m)} µm`) : '';
+  return [m.length && L(`${m.length > 1 ? 'nets' : 'net'} ${and(m)} µm`, `${m.length > 1 ? 'filets' : 'filet'} ${and(m)} µm`),
+    noMesh(l) && L('net unknown', 'filet inconnu')].filter(Boolean).join(L(' and ', ' et '));
 };
 
 const pct = v => `${v > 0 && v < 1 ? '< 1' : n0(v)} %`;
@@ -150,7 +153,7 @@ async function renderPlanktonMap(fit) {
         color: MAIN_TAXA.includes(tx) ? taxonColor(tx) : 'var(--brand)' } }
           : { parts: inOrder(sh).map(k => ({ share: sh[k], color: taxonColor(k) })) }),
       label: tx ? `${name ? name + ' · ' : ''}${pct(vals[tx] || 0)}` : name,
-      when: monthBubble(o.l), mesh: meshesOf(o.l).length ? `${meshesOf(o.l).join('/')} µm` : '', mixed: meshesOf(o.l).length > 1,
+      when: monthBubble(o.l), mesh: `${meshBubble(o.l).join('/')} µm`, mixed: meshBubble(o.l).length > 1,
       title: `${[head, many && monthsOf(o.l), meshText(o.l)].filter(Boolean).join(', ')}. ${text}${partial ? L('. Sorting in progress', '. Tri en cours') : ''}`,
       has: s => o.l.some(x => x.cid === s.cid && (s.cast ? x.id === s.cast : key(x.lat, x.lon) === key(s.lat, s.lon))),
       open: () => {
@@ -193,9 +196,8 @@ function planktonLegend(list) {
       ? `<span class="key"><i class="dash"></i>${L('sorting in progress', 'tri en cours')}</span>`
       : '')
     + `<span class="key bubkey"><i class="bub">${monthBubble(list.slice(0, 1))}</i>${L('month', 'mois')}</span>`
-    + (list.some(s => s.mesh)
-      ? `<span class="key bubkey"><i class="bub">${list.find(s => s.mesh).mesh} µm</i>${L('net mesh', 'maille du filet')}</span>`
-      : '')
+    + `<span class="key bubkey"><i class="bub">${meshesOf(list)[0] || '?'} µm</i>${L('net mesh', 'maille du filet')}${
+      noMesh(list) ? L(' (?: unknown)', ' (? : inconnue)') : ''}</span>`
     + `<span class="warnline">${L('A finer net keeps smaller organisms: compare rings with the same mesh and the same season.',
       'Un filet plus fin retient des organismes plus petits : comparez des anneaux de même maille et de même saison.')}</span>`;
 }
@@ -225,7 +227,8 @@ async function renderLakesPanel(p, tok) {
     composition($('#zcomp'),
       [...by.values()].sort((a, b) => a[0].t < b[0].t ? -1 : 1)
         .map(l => ({ name: [l[0].zone ? localName(l[0].zone) : L('Elsewhere', 'Ailleurs'), monthsOf(l),
-          `${meshText(l)} (${l.length})`.trim()].map(esc).join('<br>'), vals: meanVals(l) })));
+          `${meshText(l)} (${l.length})`, ...(2 * l.filter(s => s.partial).length > l.length
+            ? [L('sorting in progress', 'tri en cours')] : [])].map(esc).join('<br>'), vals: meanVals(l) })));
 }
 
 // Vignettes EcoTaxa : quelques images vérifiées par taxon, servies par EcoTaxa
@@ -306,8 +309,8 @@ function renderSamplePanel(c, R, p) {
       ${img && cur.organisms_validated != null
         ? `<div><span>${L('Organisms counted', 'Organismes comptés')}</span><b>${n0(cur.organisms_validated)}</b></div>`
         : ''}
-      ${img && c.net_mesh_um
-        ? `<div><span>${L('Net mesh', 'Maille du filet')}</span><b>${n0(c.net_mesh_um)} µm</b></div>`
+      ${img
+        ? `<div><span>${L('Net mesh', 'Maille du filet')}</span><b>${c.net_mesh_um ? `${n0(c.net_mesh_um)} µm` : L('unknown', 'inconnue')}</b></div>`
         : ''}
       ${img && cur.volume_filtered_l != null
         ? `<div><span>${L('Water filtered', 'Eau filtrée')}</span><b>${n1(cur.volume_filtered_l / 1000)} m³</b></div>`

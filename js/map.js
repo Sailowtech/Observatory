@@ -206,6 +206,8 @@ function ringSvg(r) {
     }
     if (r.count > 1) s += `<text x="${c}" y="${c}" dy=".36em" text-anchor="middle">${r.count}</text>`;
   }
+  // tri en cours : tirets sur un fond blanc, pour se voir aussi sur le lac foncé
+  if (r.partial) s += `<circle cx="${c}" cy="${c}" r="${R + 2.5}" fill="none" stroke="#fff" stroke-width="3"/>`;
   s += `<circle class="edge" cx="${c}" cy="${c}" r="${R + 2.5}" fill="none" stroke-width="1.6"${r.partial
     ? ' stroke-dasharray="4 3"'
     : ''}/>`;
