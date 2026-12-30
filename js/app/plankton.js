@@ -291,6 +291,9 @@ function renderSamplePanel(c, R, p) {
           : ''}${dup.length
             ? ` <span class="note">(${L('duplicate: ', 'duplicat : ')}${dup.map(d => esc(d.id)).join(', ')})</span>`
             : ''}</b></div>
+      ${cur.ecotaxa_sample
+        ? `<div><span>${L('Name on EcoTaxa', 'Nom sur EcoTaxa')}</span><b>${esc(cur.ecotaxa_sample)}</b></div>`
+        : ''}
       <div><span>Date</span><b>${fDT(cur.time_utc)}</b></div>
       <div><span>Position</span><b>${(+cur.lat).toFixed(4)} N, ${(+cur.lon).toFixed(4)} E</b></div>
       ${cur.water_depth_m != null
