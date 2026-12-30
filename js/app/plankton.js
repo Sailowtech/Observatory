@@ -240,7 +240,7 @@ function gallery(c, s) {
     a.slice(0, 2).map(im => [v, im]));
   if (!items.length) return '';
   return `<div class="gallery">${items.map(([v, im]) =>
-    `<figure><a href="https://ecotaxa.obs-vlfr.fr/prj/${c.ecotaxa.project}?objid=${im.object}" title="${esc(S.cat[v].label)}"><img loading="lazy" src="${esc(c.ecotaxa.vault + im.file)}" alt="${esc(S.cat[v].label)}"></a><figcaption>${esc(S.cat[v].label)}</figcaption></figure>`)
+    `<figure><a href="https://ecotaxa.obs-vlfr.fr/objectdetails/${im.object}" target="_blank" rel="noopener" title="${esc(S.cat[v].label)}"><img loading="lazy" src="${esc(c.ecotaxa.vault + im.file)}" alt="${esc(S.cat[v].label)}"></a><figcaption>${esc(S.cat[v].label)}</figcaption></figure>`)
     .join('')}</div>
     <p class="note">${L('Images: PlanktoScope, via EcoTaxa.', 'Images : PlanktoScope, via EcoTaxa.')}</p>`;
 }
