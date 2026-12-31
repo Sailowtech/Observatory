@@ -290,6 +290,7 @@ function tabInfo(f) {
     const vars = [...new Set(st.flatMap(s => s.variables || []))];
     return `<div class="cols2"><div><div class="meta">
         <div><span>Organisation</span><b>${esc(c.organization)}</b></div>
+        ${c.authors?.length ? `<div><span>${L('Authors', 'Auteurs')}</span><b>${c.authors.map(esc).join(' ; ')}</b></div>` : ''}
         <div><span>Type</span><b>${TXT.KIND[c.kind]}</b></div>
         <div><span>${L('Period',
           'Période')}</span><b>${t0 ? fDT(t0) + (t1 && t1 !== t0 ? ' – ' + fDT(t1) : '') : '–'}</b></div>
@@ -350,7 +351,7 @@ const reportUrl = t => issueUrl('signalement.yml',
 function renderCampaigns() {
   const q = $('#q').value.trim().toLowerCase();
   const list = pub()
-    .filter(c => [c.name, c.organization, c.instrument, c.description].join(' ').toLowerCase().includes(q))
+    .filter(c => [c.name, c.organization, ...c.authors || [], c.instrument, c.description].join(' ').toLowerCase().includes(q))
     .sort(newestFirst);
   $('#camps').innerHTML = list.map(c => `<tr>
     <td><b>${esc(c.name)}</b>${c.description
@@ -393,7 +394,8 @@ async function cite(cid) {
 const stCite = (st, url) =>
   L(`${st.organization} (${new Date().getFullYear()}). ${st.name}, continuous measurements [dataset]. Sailowtech Observatory. Licence ${st.license}. Accessed ${fDate(Date.now())}. ${url}`,
   `${st.organization} (${new Date().getFullYear()}). ${st.name}, mesures en continu [jeu de données]. Sailowtech Observatory. Licence ${st.license}. Consulté le ${fDate(Date.now())}. ${url}`);
-const campCite = (c, url) => `${c.organization} (${(startOf(c.id) || c.submitted_at || '').slice(0,
+// authors (facultatif) : les personnes à citer avant l'organisation, écrites comme dans une citation (« Nom, P. »)
+const campCite = (c, url) => `${[...c.authors || [], c.organization].join(', ')} (${(startOf(c.id) || c.submitted_at || '').slice(0,
   4)}). ${c.name} [${L('dataset', 'jeu de données')}]. Sailowtech Observatory. Licence ${c.license}. ${url}`;
 async function citeStation(sid) {
   const st = permSt(sid);
