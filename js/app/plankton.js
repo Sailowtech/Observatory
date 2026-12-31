@@ -310,8 +310,9 @@ function renderSamplePanel(c, R, p) {
   const dup = list.filter(s => s !== cur && s.time_utc === cur.time_utc && key(s.lat, s.lon) === key(cur.lat, cur.lon));
   const site = siteOf(cur.lat, cur.lon);
   const img = c.kind === 'plankton' || c.method === 'imaging', grp = v => localName(c.groups?.[v]) || '';
+  const pics = img ? gallery(c, cur) : '';
   p.innerHTML = `<h2>${esc(c.name)}</h2>
-    <p>${L(`${c.matrix
+    <div class="pb"><p class="sub">${L(`${c.matrix
       ? cap(TXT.MATRIX[c.matrix] || esc(c.matrix)) + ' samples'
       : 'Samples'}, sample ${idx + 1} of ${n}`,
       `${TXT.KIND.sample}${c.matrix
@@ -367,8 +368,8 @@ function renderSamplePanel(c, R, p) {
           .join('')}</select>
       <button data-pstep="1" aria-label="${L('Next sample',
         'Échantillon suivant')}" ${idx < n - 1 ? '' : 'disabled'}>›</button>
-    </div>` : ''}
-    <h3 class="h4">${L('In this sample', 'Dans cet échantillon')}</h3>
+    </div>` : ''}</div>
+    <div class="pb"><h3 class="h4">${L('In this sample', 'Dans cet échantillon')}</h3>
     ${img && inProgress(cur) ? `<p class="few">${sortingText(cur)}</p>` : ''}
     ${img && fewChecked(cur)
       ? `<p class="few"><b>${L('Few images checked',
@@ -392,22 +393,22 @@ function renderSamplePanel(c, R, p) {
         ? L('No organism checked yet.', 'Aucun organisme vérifié pour l’instant.')
         : L('No compound detected.', 'Aucun composé détecté.')}</p>`}
     ${img ? `<p class="note">${L('Share of each taxon among the organisms whose class was checked by a person.',
-      'Part de chaque taxon parmi les organismes dont la classe a été vérifiée par une personne.')}</p>${gallery(c,
-        cur)}`
-        : ''}
+      'Part de chaque taxon parmi les organismes dont la classe a été vérifiée par une personne.')}</p>`
+        : ''}</div>
+    ${pics || nd.length ? `<div class="pb">${pics ? `<h3 class="h4">${L('Checked images', 'Images vérifiées')}</h3>${pics}` : ''}
     ${nd.length ? `<p class="note">${img
       ? L(`Not seen among the checked images of ${esc(cur.id)}: `,
         `Pas vus parmi les images vérifiées de ${esc(cur.id)} : `)
       : L(`Not detected in ${esc(cur.id)} (${nd.length}): `,
         `Non détectés dans ${esc(cur.id)} (${nd.length}) : `)}${nd.map(x => esc(S.cat[x.v].label))
         .join(', ')}.</p>`
-        : ''}
-    ${img ? `<h3 class="h4">${L('Composition of the samples', 'Composition des échantillons')}</h3>
+        : ''}</div>` : ''}
+    ${img ? `<div class="pb"><h3 class="h4">${L('Composition of the samples', 'Composition des échantillons')}</h3>
     <div id="pcomp" class="chart"></div>
     <p class="note caption">${L(`Share of the main taxa among the checked organisms; in orange, ${esc(cur.id)}.`,
-      `Part des principaux taxons parmi les organismes vérifiés ; en orange, ${esc(cur.id)}.`)}</p>`
+      `Part des principaux taxons parmi les organismes vérifiés ; en orange, ${esc(cur.id)}.`)}</p></div>`
       : ''}
-    <h3 class="h4">${L('Compare the samples', 'Comparer les échantillons')}</h3>
+    <div class="pb"><h3 class="h4">${L('Compare the samples', 'Comparer les échantillons')}</h3>
     <div class="seg" role="group" aria-label="${img
       ? 'Taxon'
       : L('Compound',
@@ -419,13 +420,11 @@ function renderSamplePanel(c, R, p) {
       ? L(`All the samples of the campaign; in orange, ${esc(cur.id)}. “n.d.”: not seen among the checked images.`,
         `Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. « n.d. » : pas vu parmi les images vérifiées.`)
       : L(`All the samples of the campaign; in orange, ${esc(cur.id)}. Light bars: doubtful values. “n.d.”: not detected.`,
-        `Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. Barres claires : valeurs douteuses. « n.d. » : non détecté.`)}</p>
-    ${Obs.campButtons(c)}
-    ${img && c.ecotaxa
+        `Tous les échantillons de la campagne ; en orange, ${esc(cur.id)}. Barres claires : valeurs douteuses. « n.d. » : non détecté.`)}</p></div>
+    ${Obs.campFoot(c, img && c.ecotaxa
       ? `<p class="note"><a href="${esc(c.ecotaxa.url)}">${L('All the images on EcoTaxa',
         'Toutes les images sur EcoTaxa')}</a></p>`
-      : ''}
-    ${Obs.campAbout(c)}`;
+      : '')}`;
   if (img) composition($('#pcomp'),
     list.map(s => ({ name: s.id, main: s === cur,
       vals: Object.fromEntries(analytes.map(v => [v, +val(s.id, v)?.value || 0])) })));

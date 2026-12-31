@@ -31,7 +31,7 @@ async function renderStationPanel(tok) {
   const tiles = latestOf(st.id).filter(m => S.cat[m.variable])
     .sort((a, b) => vars.indexOf(a.variable) - vars.indexOf(b.variable));
   p.innerHTML = `<h2>${esc(st.name)}</h2>
-    <p>${st.kind === 'mobile'
+    <div class="pb pb-chart"><p class="sub">${st.kind === 'mobile'
       ? L('Mobile station', 'Station mobile')
       : L('Continuous station', 'Station en continu')} ${live
         ? liveBadge()
@@ -55,8 +55,8 @@ async function renderStationPanel(tok) {
     ${periodButtons()}
     <div id="pchart" class="chart"></div><p class="insight" id="insight"></p>`
       : `<p class="note">${L('No instrument declared in the station sheet.',
-        'Aucun instrument déclaré dans la fiche de la station.')}</p>`}
-    <div class="meta">
+        'Aucun instrument déclaré dans la fiche de la station.')}</p>`}</div>
+    <div class="pb pb-info"><div class="meta">
       ${pos ? `<div><span>Position${st.kind === 'mobile'
         ? L(' (last)', ' (dernière)')
         : ''}</span><b>${(+pos[0]).toFixed(3)} N, ${(+pos[1]).toFixed(3)} E</b></div>` : ''}
@@ -80,7 +80,7 @@ async function renderStationPanel(tok) {
           'Citer')}</button><button data-report="station:${esc(st.id)}">${L('Report a problem',
             'Signaler un problème')}</button></div>
     <p class="note">Licence ${esc(st.license)}.</p>
-    ${vars.length ? flagFormHTML(st) : ''}`;
+    ${vars.length ? flagFormHTML(st) : ''}</div>`;
   if (!vars.length) return;
 
   // Série : on coupe la ligne aux trous (plus de 3 intervalles sans mesure)

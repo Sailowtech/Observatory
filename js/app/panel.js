@@ -10,11 +10,10 @@ const {
 const doubtNote = label =>
   `<p class="doubt" role="note">${L(`Doubtful values: all ${esc(label.toLowerCase())} measurements of this campaign are flagged as doubtful. The reasons are in the description.`,
   `Valeurs douteuses : toutes les mesures de ${esc(label.toLowerCase())} de cette campagne sont marquées douteuses. Les raisons sont dans la description.`)}</p>`;
-// Boutons communs aux panneaux de campagne (fiche, CSV, citer, signaler) et bloc « À propos »
-const campButtons = c => `<div class="row">${S.view === 'fiche'
-  ? ''
-  : `<a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">${L('Full details',
-    'Fiche complète')}</a>`}<button data-dl="${esc(c.id)}">${L('Download CSV',
+// Bas d’un panneau de campagne : boutons (fiche, CSV, citer, signaler) et « À propos ».
+// Dans une fiche, tout cela est déjà dans l’en-tête et les autres onglets : un renvoi suffit.
+const campButtons = c => `<div class="row"><a class="btn" href="${ficheHash({ kind: 'campaign', id: c.id })}">${L('Full details',
+    'Fiche complète')}</a><button data-dl="${esc(c.id)}">${L('Download CSV',
     'Télécharger le CSV')}</button><button data-cite="${esc(c.id)}">${L('Cite',
       'Citer')}</button><button data-report="campaign:${esc(c.id)}">${L('Report a problem',
         'Signaler un problème')}</button></div>`;
@@ -23,6 +22,11 @@ const campAbout = c => c.description
     'À propos de cette campagne')}</summary>${descHtml(c.description)}<p class="note">${L('Licence',
       'Licence')} ${esc(c.license)}.</p></details>`
   : `<p class="note">${L('Licence', 'Licence')} ${esc(c.license)}.</p>`;
+const campFoot = (c, extra = '') => `<div class="pb pb-foot">${S.view === 'fiche'
+  ? `<p class="note"><a href="${ficheHash({ kind: 'campaign', id: c.id })}/infos">${L('Description, licence and citation',
+    'Description, licence et citation')}</a></p>${extra}`
+  : campButtons(c) + extra + campAbout(c)}</div>`;
+// Les blocs .pb se suivent dans le panneau de la carte ; dans une fiche, ils occupent toute la largeur (style.css)
 async function renderPanel() {
   const tok = ++S.panelTok, p = panelEl();
   if (!p) return;
@@ -84,7 +88,7 @@ async function renderPanel() {
   const f = here[0] || {};
 
   p.innerHTML = `<h2>${esc(c.name)}</h2>
-    <p>${TXT.KIND[c.kind]}${c.kind === 'profile' && nSt > 1
+    <div class="pb pb-info"><p class="sub">${TXT.KIND[c.kind]}${c.kind === 'profile' && nSt > 1
       ? L(`, profile ${stationIdx + 1} of ${nSt}`, `, profil ${stationIdx + 1} sur ${nSt}`)
       : ''} ${badge(c.status)}</p>
     <div class="meta">
@@ -116,7 +120,8 @@ async function renderPanel() {
               : ''}</b></div>`
         : ''}
       ${calibLine(c)}
-    </div>
+    </div></div>
+    <div class="pb pb-chart">
     ${nSt > 1 ? `<div class="pbar" role="group" aria-label="${L('Profile shown', 'Profil affiché')}">
       <button data-pstep="-1" aria-label="${L('Previous profile',
         'Profil précédent')}" ${stationIdx ? '' : 'disabled'}>‹</button>
@@ -133,9 +138,8 @@ async function renderPanel() {
       .join('')}</div>
     <div id="pchart" class="chart"></div>
     <p class="insight" id="insight"></p>
-    <p class="note caption" id="pcap"></p>
-    ${campButtons(c)}
-    ${campAbout(c)}`;
+    <p class="note caption" id="pcap"></p></div>
+    ${campFoot(c)}`;
 
   const sel = here.filter(r => r.variable === S.pv);
   const vals = sel.map(r => +r.value);
@@ -203,6 +207,6 @@ async function renderPanel() {
 }
 
 Object.assign(Obs, {
-  renderPanel, campButtons, campAbout
+  renderPanel, campFoot
 });
 })();
