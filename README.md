@@ -1,6 +1,6 @@
 # Sailowtech Observatory
 
-Sailowtech's open-data site: measurements from Lake Geneva (CTD, Open CO2, weather station,
+Sailowtech's open-data site: measurements from Lake Geneva (CTD, Open SeaO2, weather station,
 autonomous boat) and from partners, checked, mapped and downloadable.
 
 - **Map**: CTD profiles, boat tracks coloured by the measured value, lab samples, plankton (PlanktoScope
@@ -258,4 +258,5 @@ Plotly, MIT); and the base maps (Esri, swisstopo, OpenStreetMap contributors), w
 providers' terms. The data shown come from [Observatory-data](https://github.com/Sailowtech/Observatory-data),
 each dataset under its own licence. The logo and the photos in `img/` belong to
 Sailowtech and are not covered by the MIT licence, except `img/sailowctd-labo.jpg` (Max Peseux and Tom Romand)
-and `img/sailowbuoy-lac.jpg` (Sara Maisonhaute), cropped from the repositories of these tools, under CC BY 4.0.
+and `img/sailowbuoy-lac.jpg` (Sara Maisonhaute), cropped from the repositories of these tools, under CC BY 4.0. `img/open-seao2-lac.jpg` is cropped from the cover of the
+Open SeaO2 report by Raphaëlle Simonet (EPFL, June 2026).
