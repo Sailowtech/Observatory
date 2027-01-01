@@ -63,7 +63,9 @@ export const STEPS = [
     T.set('#f-csv', 'time_utc,lat,lon,depth_m,variable,value,unit\n2026-07-14T08:40:00Z,46.488,6.63,1,temperature,99,°C'); await T.wait(100);
     if (!document.querySelector('#send').disabled) throw new Error('un fichier faux est accepté');
     T.set('#f-csv', 'time_utc,lat,lon,depth_m,variable,value,unit\n2026-07-14T08:40:00Z,46.488,6.63,1,temperature,20.1,°C\n2026-07-14T08:40:10Z,46.488,6.63,2,temperature,19.8,°C');
-    T.set('#f-name', 'Essai'); T.set('#f-org', 'Test'); T.set('#f-instr', 'CTD'); T.set('#f-calib', '2026-06-01'); await T.wait(200);
+    T.set('#f-name', 'Essai'); T.set('#f-org', 'Test'); T.set('#f-instr', 'other'); T.set('#f-calib', '2026-06-01'); await T.wait(200);
+    if (!document.querySelector('#send').disabled) throw new Error('un instrument sans nom est accepté');
+    T.set('#f-instr-name', 'CTD'); await T.wait(200);
     if (document.querySelector('#send').disabled) throw new Error('un fichier correct est refusé : ' + document.querySelector('#checks').innerText);
     document.querySelector('#send').click(); await T.wait(200);
     if (!/issues\/new\?template=contribution/.test(window.__opened.at(-1))) throw new Error('le formulaire GitHub ne s’ouvre pas');

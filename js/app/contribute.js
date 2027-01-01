@@ -4,15 +4,17 @@ const {
   repoUrl, L, readTable, runChecks, issueUrl, zoneOf, $, esc, fAgo, checksHTML, n0, S
 } = Obs;
 
-const FIELDS = ['f-name', 'f-org', 'f-instr', 'f-serial', 'f-calib', 'f-lic', 'f-desc', 'f-lat', 'f-lon',
-  'f-depth', 'f-csv'];
+const FIELDS = ['f-name', 'f-org', 'f-instr', 'f-instr-name', 'f-serial', 'f-calib', 'f-lic', 'f-desc', 'f-lat',
+  'f-lon', 'f-depth', 'f-csv'];
 // Pour l'instant, ce formulaire ne prend que des profils CTD : seules les grandeurs de l'eau sont acceptées.
 // Pour rouvrir aux trajets et aux stations : remettre un choix du type ici, et toutes les grandeurs dans ctdVars.
 const KIND = 'profile';
 const ctdVars = () => Object.fromEntries(Object.entries(S.cat).filter(([, v]) => v.medium === 'water'));
+// Instrument choisi dans la liste, ou nom écrit à la main (« Autre instrument… »)
+const otherInstr = () => $('#f-instr').value === 'other';
 const meta = () => ({
   name: $('#f-name').value.trim(), organization: $('#f-org').value.trim(), kind: KIND,
-  instrument: $('#f-instr').value.trim(), serial_number: $('#f-serial').value.trim() || null,
+  instrument: (otherInstr() ? $('#f-instr-name') : $('#f-instr')).value.trim(), serial_number: $('#f-serial').value.trim() || null,
   calibration_date: $('#f-calib').value || null, license: $('#f-lic').value,
     description: $('#f-desc').value.trim() || null
 });
@@ -40,6 +42,7 @@ async function renderPending() {
 }
 
 function recompute() {
+  $('#instrbox').hidden = !otherInstr();
   const f = S.file, ko = f && n0(f.size / 1024);
   $('#filenote').textContent = f ? L(`${f.name} loaded (${ko} kB).`, `${f.name} chargé (${ko} ko).`) : '';
   const m = meta();

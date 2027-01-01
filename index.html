@@ -131,7 +131,14 @@
         <div class="fields">
           <label class="full"><span data-fr="Nom de la campagne *">Campaign name *</span><input type="text" id="f-name" placeholder="CTD profile off Morges" data-fr-placeholder="Profil CTD au large de Morges"></label>
           <label><span data-fr="Organisation *">Organisation *</span><input type="text" id="f-org"></label>
-          <label>Instrument *<input type="text" id="f-instr" placeholder="CTD Sailowtech #1"></label>
+          <!-- instruments de l'association : une ligne par instrument ; « other » ouvre le champ libre -->
+          <label>Instrument *<select id="f-instr">
+            <option value="" data-fr="Choisir…">Choose…</option>
+            <option>Make CTD</option>
+            <option>SailowCTD</option>
+            <option value="other" data-fr="Autre instrument…">Another instrument…</option>
+          </select></label>
+          <label class="full" id="instrbox" hidden><span data-fr="Nom de l’instrument *">Instrument name *</span><input type="text" id="f-instr-name" placeholder="Brand and model" data-fr-placeholder="Marque et modèle"></label>
           <label><span data-fr="Numéro de série">Serial number</span><input type="text" id="f-serial"></label>
           <label><span data-fr="Dernier étalonnage *">Last calibration *</span><input type="date" id="f-calib"></label>
           <label><span data-fr="Licence">Licence</span><select id="f-lic"></select></label>
