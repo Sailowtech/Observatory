@@ -47,6 +47,22 @@ function sortingCamp(c) {
   return `${sortingHead()}${leftTxt(sum(toCheck), sum(s => s.images_total || 0))} ${
     L('The shares may still change.', 'Les parts peuvent encore changer.')}`;
 }
+
+// ---- concentration : organismes par litre d'eau filtrée, estimés d'après les trois volumes de l'échantillon
+// (filtré, concentré, photographié) et la part des images déjà vérifiées. null s'il manque un volume.
+function concOf(s) {
+  const { volume_filtered_l: V, volume_concentrated_ml: pot, volume_imaged_ml: seen, organisms_validated: n } = s;
+  if (!(V > 0 && pot > 0 && seen > 0 && n > 0)) return null;
+  const least = n * pot / seen / V, done = s.images_validated / (s.images_validated + toCheck(s));
+  return { least, total: least / done };      // least : les seuls organismes déjà vérifiés
+}
+const UNIT = () => 'org./L';
+const conc = v => v > 0 && v < .1 ? L('< 0.1', '< 0,1') : v < 10 ? n1(v) : n0(v);
+const times = (vals, total) => Object.fromEntries(Object.entries(vals).map(([v, x]) => [v, x * total / 100]));
+const sumOf = vals => Object.values(vals).reduce((a, x) => a + x, 0);
+const CONC_WHY = () => L('Estimate: organisms per litre of filtered water, from the checked images, assuming the images still to check are alike. One image counts as one organism, even for a colony.',
+  'Estimation : organismes par litre d’eau filtrée, d’après les images vérifiées, en supposant que les images restantes leur ressemblent. Une image compte pour un organisme, même pour une colonie.');
+
 const FEW_WHY = () => L('The proportions are only indicative and may not represent the lake.',
   'Les proportions sont indicatives et ne représentent pas forcément le lac.');
 
@@ -71,18 +87,18 @@ function meanVals(l) {
 }
 
 // Parts empilées : les taxons principaux dans leur couleur fixe (celle de la carte), le reste regroupé
-function composition(el, list) {
+function composition(el, list, unit) {
   const bars = list.map(s => ({ name: s.name, main: s.main, shares: mainShares(s.vals) }));
   Obs.compositionChart(el, bars,
     [...MAIN_TAXA, '_other'].filter(k => bars.some(s => s.shares[k]))
-      .map(k => ({ key: k, label: taxonLabel(k), color: taxonColor(k) })));
+      .map(k => ({ key: k, label: taxonLabel(k), color: taxonColor(k) })), unit);
 }
 
 async function loadPlankton() {
   const l = await Promise.all(pub().filter(c => c.kind === 'plankton').map(async c => {
     const R = await rows(c.id);
     return (c.samples || []).map(x => ({ cid: c.id, id: x.id, lat: +x.lat, lon: +x.lon, t: x.time_utc,
-      n: x.organisms_validated, mesh: c.net_mesh_um, partial: inProgress(x) || fewChecked(x), zone: zoneAt(+x.lon, +x.lat),
+      n: x.organisms_validated, mesh: c.net_mesh_um, partial: inProgress(x) || fewChecked(x), conc: concOf(x), zone: zoneAt(+x.lon, +x.lat),
       vals: Object.fromEntries(R.filter(r => r.instrument_id === x.id && r.quality_flag !== 4)
         .map(r => [r.variable, +r.value])) }))
         .filter(x => Object.keys(x.vals).length);
@@ -93,7 +109,7 @@ async function loadPlankton() {
 function setMode(m) {
   S.mode = m;
   document.querySelectorAll('#f-mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
-  $('#types').hidden = m !== 'all'; $('#taxonbox').hidden = m !== 'plankton';
+  $('#types').hidden = m !== 'all'; $('#taxonbox').hidden = $('#f-unit').hidden = m !== 'plankton';
   Obs.renderHeader(); Obs.renderCampSelect();
 }
 
@@ -157,6 +173,8 @@ const meshText = l => {
 };
 
 const pct = v => `${v > 0 && v < 1 ? '< 1' : n0(v)} %`;
+const NO_VOLUME = () => L('Concentration unknown: volume of water filtered missing',
+  'Concentration inconnue : il manque le volume d’eau filtré');
 let plkTok = 0;
 async function renderPlanktonMap(fit) {
   const tok = ++plkTok, map = S.map;
@@ -169,23 +187,29 @@ async function renderPlanktonMap(fit) {
     renderTaxa();
   }
   const list = S.plk.filter(s => inSpan(s.t)), tx = S.taxon;
+  const byConc = S.unit === 'conc', top = Math.max(0, ...list.map(s => !s.conc ? 0 : tx ? (s.vals[tx] || 0) * s.conc.total / 100 : s.conc.total));
   map.setRings(ringGroups(list).map(o => {
-    const many = o.l.length > 1, vals = meanVals(o.l), sh = mainShares(vals), one = o.l[0];
+    // en concentration, seuls les échantillons aux volumes connus comptent dans la moyenne
+    const used = byConc ? o.l.filter(s => s.conc).map(s => ({ vals: times(s.vals, s.conc.total) })) : o.l;
+    const many = o.l.length > 1, vals = meanVals(used), sh = mainShares(vals), one = o.l[0], unknown = !used.length;
+    const txt = v => byConc ? `${conc(v)} ${UNIT()}` : pct(v), area = v => byConc ? 100 * v / (top || 1) : v;
+    const shown = unknown ? '?' : tx || byConc ? txt(tx ? vals[tx] || 0 : sumOf(vals)) : '';
     const head = many
-      ? `${o.name ? localName(o.name) + L(': ', ' : ') : ''}${L(`mean of ${o.l.length} samples`,
-        `moyenne de ${o.l.length} échantillons`)}`
+      ? `${o.name ? localName(o.name) + L(': ', ' : ') : ''}${L(`mean of ${used.length || o.l.length} samples`,
+        `moyenne de ${used.length || o.l.length} échantillons`)}`
       : `${one.id}, ${fDate(one.t)}`;
     const partial = o.l.some(s => s.partial);
-    const text = tx
-      ? `${taxonLabel(tx)} ${pct(vals[tx] || 0)}`
-      : inOrder(sh).map(k => `${taxonLabel(k)} ${pct(sh[k])}`).join(', ');
+    const text = unknown ? NO_VOLUME() : tx
+      ? `${taxonLabel(tx)} ${shown}`
+      : (byConc ? `${shown}${L(': ', ' : ')}` : '') + inOrder(sh).map(k => `${taxonLabel(k)} ${txt(sh[k])}`).join(', ');
     const name = o.outing ? esc(monthsOf(o.l)) : o.far ? esc(localName(o.name || '')) : many ? '' : esc(one.id);
     return {
       lat: o.lat, lon: o.lon, group: many, count: o.l.length, partial,
-      ...(tx ? { size: { share: vals[tx] || 0,
+      ...(unknown ? { unknown } : tx ? { size: { share: area(vals[tx] || 0),
         color: MAIN_TAXA.includes(tx) ? taxonColor(tx) : 'var(--brand)' } }
-          : { parts: inOrder(sh).map(k => ({ share: sh[k], color: taxonColor(k) })) }),
-      label: tx ? `${name ? name + ' · ' : ''}${pct(vals[tx] || 0)}` : name,
+          : { ...(byConc ? { pie: area(sumOf(vals)) } : {}),
+            parts: inOrder(sh).map(k => ({ share: sh[k], color: taxonColor(k) })) }),
+      label: [name, unknown ? '' : shown].filter(Boolean).join(' · '),
       when: o.outing || o.far ? '' : monthBubble(o.l), mesh: o.far ? '' : `${one.mesh || '?'} µm`,
       title: `${[head, many && monthsOf(o.l), meshText(o.l)].filter(Boolean).join(', ')}. ${text}${partial ? L('. Sorting in progress', '. Tri en cours') : ''}`,
       has: s => o.l.some(x => x.cid === s.cid && (s.cast ? x.id === s.cast : key(x.lat, x.lon) === key(s.lat, s.lon))),
@@ -198,7 +222,7 @@ async function renderPlanktonMap(fit) {
     };
   }));
   map.select(S.sel);
-  planktonLegend(list);
+  planktonLegend(list, top);
   if (fit) map.fit(list.map(s => [s.lon, s.lat]));
 }
 
@@ -213,18 +237,21 @@ function renderTaxa() {
 }
 
 const NO_SAMPLE = () => L('No plankton sample in this period.', 'Aucun échantillon de plancton dans cette période.');
-function planktonLegend(list) {
+function planktonLegend(list, top) {
   const el = $('#legend');
   if (!list.length) {
     el.innerHTML = `<span>${NO_SAMPLE()}</span>`;
     return;
   }
-  const seen = new Set(list.flatMap(s => Object.keys(mainShares(s.vals))));
+  const seen = new Set(list.flatMap(s => Object.keys(mainShares(s.vals)))), byConc = S.unit === 'conc';
   el.innerHTML = (S.taxon
-    ? `<span>${L('Coloured area: share of ', 'Surface colorée : part de ')}<b>${esc(taxonLabel(S.taxon))}</b></span>`
+    ? `<span>${byConc ? L('Coloured area: concentration of ', 'Surface colorée : concentration de ')
+      : L('Coloured area: share of ', 'Surface colorée : part de ')}<b>${esc(taxonLabel(S.taxon))}</b></span>`
     : [...MAIN_TAXA, '_other'].filter(k => seen.has(k))
       .map(k => `<span class="key"><i style="background:${taxonColor(k)}"></i>${esc(taxonLabel(k))}</span>`)
       .join(''))
+    + (byConc ? `<span>${top ? L(`full disc: ${conc(top)} organisms per litre`, `disque plein : ${conc(top)} organismes par litre`) : ''}${
+      list.some(s => !s.conc) ? `${top ? L('; ', ' ; ') : ''}${L('“?”: volume unknown', '« ? » : volume inconnu')}` : ''}</span>` : '')
     + (list.some(s => s.partial)
       ? `<span class="key"><i class="dash"></i>${L('sorting in progress', 'tri en cours')}</span>`
       : '')
@@ -234,7 +261,8 @@ function planktonLegend(list) {
     + `<span class="key bubkey"><i class="bub">${meshesOf(list)[0] || '?'} µm</i>${L('net mesh', 'maille du filet')}${
       noMesh(list) ? L(' (?: unknown)', ' (? : inconnue)') : ''}</span>`
     + `<span class="warnline">${L('A finer net keeps smaller organisms: compare rings with the same mesh and the same season.',
-      'Un filet plus fin retient des organismes plus petits : comparez des anneaux de même maille et de même saison.')}</span>`;
+      'Un filet plus fin retient des organismes plus petits : comparez des anneaux de même maille et de même saison.')}${
+      byConc ? L(' Concentrations are estimates.', ' Les concentrations sont des estimations.') : ''}</span>`;
 }
 
 // Panneau de droite sans sélection : une barre par lac
@@ -243,8 +271,9 @@ async function renderLakesPanel(p, tok) {
   let all;
   try { all = S.plk || await loadPlankton(); } catch (e) { p.innerHTML = `<p>${esc(e.message)}</p>`; return; }
   if (tok !== S.panelTok || S.mode !== 'plankton') return;
+  const byConc = S.unit === 'conc', here = all.filter(s => inSpan(s.t)), none = byConc ? here.filter(s => !s.conc) : [];
   const by = new Map();
-  for (const s of all.filter(s => inSpan(s.t))) {
+  for (const s of here.filter(s => !byConc || s.conc)) {
     const k = `${s.zone || ''}|${s.cid}`;            // une barre par sortie : même saison et même filet
     if (!by.has(k)) by.set(k, []);
     by.get(k).push(s);
@@ -253,17 +282,23 @@ async function renderLakesPanel(p, tok) {
     <p>${L('Click a ring on the map to zoom in, then to open a sample.',
       'Cliquez sur un anneau de la carte pour vous approcher, puis pour ouvrir un échantillon.')}</p>
     ${by.size ? `<div id="zcomp" class="chart"></div>
-    <p class="note caption">${L('Mean of the samples of each outing (number in brackets), among the organisms checked by a person. These are shares, not quantities.',
-      'Moyenne des échantillons de chaque sortie (nombre entre parenthèses), parmi les organismes vérifiés par une personne. Ce sont des parts, pas des quantités.')}</p>
+    <p class="note caption">${byConc
+      ? `${L('Mean of the samples of each outing (number in brackets).',
+        'Moyenne des échantillons de chaque sortie (nombre entre parenthèses).')} ${CONC_WHY()}`
+      : L('Mean of the samples of each outing (number in brackets), among the organisms checked by a person. These are shares, not quantities.',
+        'Moyenne des échantillons de chaque sortie (nombre entre parenthèses), parmi les organismes vérifiés par une personne. Ce sont des parts, pas des quantités.')}</p>
+    ${none.length ? `<p class="note">${L('Volume unknown, not counted here: ', 'Volume inconnu, non comptés ici : ')}${
+      none.map(s => esc(s.id)).join(', ')}.</p>` : ''}
     <p class="few">${L('<b>To compare with care:</b> the net mesh is written under each bar. A finer net keeps smaller organisms. The seasons and the progress of the sorting differ too.',
       '<b>À comparer avec prudence :</b> la maille du filet est écrite sous chaque barre. Un filet plus fin retient des organismes plus petits. Les saisons et l’avancement du tri diffèrent aussi.')}</p>`
-    : `<p class="note">${NO_SAMPLE()}</p>`}`;
+    : `<p class="note">${none.length ? `${NO_VOLUME()}.` : NO_SAMPLE()}</p>`}`;
   if (by.size)
     composition($('#zcomp'),
       [...by.values()].sort((a, b) => a[0].t < b[0].t ? -1 : 1)
         .map(l => ({ name: [l[0].zone ? localName(l[0].zone) : L('Elsewhere', 'Ailleurs'), monthsOf(l),
           `${meshText(l)} (${l.length})`, ...(2 * l.filter(s => s.partial).length > l.length
-            ? [L('sorting in progress', 'tri en cours')] : [])].map(esc).join('<br>'), vals: meanVals(l) })));
+            ? [L('sorting in progress', 'tri en cours')] : [])].map(esc).join('<br>'),
+          vals: meanVals(byConc ? l.map(s => ({ vals: times(s.vals, s.conc.total) })) : l) })), byConc ? UNIT() : '%');
 }
 
 // Vignettes EcoTaxa : quelques images vérifiées par taxon, servies par EcoTaxa
@@ -311,6 +346,11 @@ function renderSamplePanel(c, R, p) {
   const site = siteOf(cur.lat, cur.lon);
   const img = c.kind === 'plankton' || c.method === 'imaging', grp = v => localName(c.groups?.[v]) || '';
   const pics = img ? gallery(c, cur) : '';
+  // le choix « Concentration » de la carte vaut aussi pour ce panneau, si les volumes sont connus
+  const cc = img && concOf(cur), byConc = !!cc && S.unit === 'conc' && S.mode === 'plankton' && S.view !== 'fiche';
+  const unit = v => byConc ? UNIT() : S.cat[v].unit;
+  const inUnit = (s, v) => byConc ? v * concOf(s).total / 100 : v;
+  const shownList = byConc ? list.filter(concOf) : list;
   p.innerHTML = `<h2>${esc(c.name)}</h2>
     <div class="pb"><p class="sub">${L(`${c.matrix
       ? cap(TXT.MATRIX[c.matrix] || esc(c.matrix)) + ' samples'
@@ -353,6 +393,11 @@ function renderSamplePanel(c, R, p) {
       ${img && cur.volume_filtered_l != null
         ? `<div><span>${L('Water filtered', 'Eau filtrée')}</span><b>${n1(cur.volume_filtered_l / 1000)} m³</b></div>`
         : ''}
+      ${cc
+        ? `<div><span>Concentration</span><b>${L(`about ${conc(cc.total)} organisms/L`, `environ ${conc(cc.total)} organismes/L`)}${
+          conc(cc.least) !== conc(cc.total) ? ` <span class="note">(${L(`at least ${conc(cc.least)}, already checked`,
+            `au moins ${conc(cc.least)}, déjà vérifiés`)})</span>` : ''}</b></div>`
+        : ''}
       ${site ? `<div><span>${L('Monitored site',
         'Lieu suivi')}</span><b><a href="#lieu/${encodeURIComponent(site.id)}">${esc(site.name)}</a></b></div>` : ''}
       <div><span>${img ? L('Method', 'Méthode') : L('Analysis', 'Analyse')}</span><b>${esc(c.instrument)}</b></div>
@@ -383,7 +428,7 @@ function renderSamplePanel(c, R, p) {
     ${found.length
       ? `<table class="samp"><tbody>${found.map(x => `<tr${x.r.quality_flag === 3
         ? ' class="dim"'
-        : ''}><td>${esc(S.cat[x.v].label)}</td><td>${n2s(x.r.value)} ${esc(S.cat[x.v].unit)}</td><td>${img
+        : ''}><td>${esc(S.cat[x.v].label)}</td><td>${byConc ? conc(inUnit(cur, +x.r.value)) : n2s(x.r.value)} ${esc(unit(x.v))}</td><td>${img
           ? esc(grp(x.v))
           : x.r.quality_flag === 3
           ? L('doubtful', 'douteuse')
@@ -392,7 +437,9 @@ function renderSamplePanel(c, R, p) {
       : `<p class="note">${img
         ? L('No organism checked yet.', 'Aucun organisme vérifié pour l’instant.')
         : L('No compound detected.', 'Aucun composé détecté.')}</p>`}
-    ${img ? `<p class="note">${L('Share of each taxon among the organisms whose class was checked by a person.',
+    ${img && S.unit === 'conc' && S.mode === 'plankton' && S.view !== 'fiche' ? `<p class="note">${
+      byConc ? CONC_WHY() : `${NO_VOLUME()}. ${L('Percentages are shown instead.', 'Les pourcentages sont affichés à la place.')}`}</p>` : ''}
+    ${img && !byConc ? `<p class="note">${L('Share of each taxon among the organisms whose class was checked by a person.',
       'Part de chaque taxon parmi les organismes dont la classe a été vérifiée par une personne.')}</p>`
         : ''}</div>
     ${pics || nd.length ? `<div class="pb">${pics ? `<h3 class="h4">${L('Checked images', 'Images vérifiées')}</h3>${pics}` : ''}
@@ -405,8 +452,10 @@ function renderSamplePanel(c, R, p) {
         : ''}</div>` : ''}
     ${img ? `<div class="pb"><h3 class="h4">${L('Composition of the samples', 'Composition des échantillons')}</h3>
     <div id="pcomp" class="chart"></div>
-    <p class="note caption">${L(`Share of the main taxa among the checked organisms; in orange, ${esc(cur.id)}.`,
-      `Part des principaux taxons parmi les organismes vérifiés ; en orange, ${esc(cur.id)}.`)}</p></div>`
+    <p class="note caption">${byConc
+      ? L(`Estimated organisms per litre; in orange, ${esc(cur.id)}.`, `Organismes par litre, estimés ; en orange, ${esc(cur.id)}.`)
+      : L(`Share of the main taxa among the checked organisms; in orange, ${esc(cur.id)}.`,
+        `Part des principaux taxons parmi les organismes vérifiés ; en orange, ${esc(cur.id)}.`)}</p></div>`
       : ''}
     <div class="pb"><h3 class="h4">${L('Compare the samples', 'Comparer les échantillons')}</h3>
     <div class="seg" role="group" aria-label="${img
@@ -426,15 +475,15 @@ function renderSamplePanel(c, R, p) {
         'Toutes les images sur EcoTaxa')}</a></p>`
       : '')}`;
   if (img) composition($('#pcomp'),
-    list.map(s => ({ name: s.id, main: s === cur,
-      vals: Object.fromEntries(analytes.map(v => [v, +val(s.id, v)?.value || 0])) })));
+    shownList.map(s => ({ name: s.id, main: s === cur,
+      vals: Object.fromEntries(analytes.map(v => [v, inUnit(s, +val(s.id, v)?.value || 0)])) })), byConc ? UNIT() : '%');
   Obs.samplesChart($('#pchart'),
-    list.map(s => {
+    shownList.map(s => {
       const r = val(s.id, S.pv);
-      return { name: s.id + (s.site ? ' · ' + s.site : ''), value: r ? +r.value : null, doubtful: r?.quality_flag === 3,
+      return { name: s.id + (s.site ? ' · ' + s.site : ''), value: r ? inUnit(s, +r.value) : null, doubtful: r?.quality_flag === 3,
         main: s === cur };
     }),
-    `${V.label} (${V.unit})`, V.unit);
+    `${V.label} (${byConc ? UNIT() : V.unit})`, byConc ? UNIT() : V.unit);
 }
 
 Object.assign(Obs, {

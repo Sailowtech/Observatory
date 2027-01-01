@@ -158,6 +158,13 @@ function wire() {
     // vue du monde : on s'approche des lacs
     setMode(m); renderMap(m === 'plankton' && !S.sel && S.map.zoom() < GROUP_ZOOM); renderPanel();
   });
+  $('#f-unit').addEventListener('click', e => {
+    const u = e.target.closest('[data-unit]')?.dataset.unit;
+    if (!u || u === S.unit) return;
+    S.unit = u;
+    document.querySelectorAll('#f-unit button').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === u));
+    renderMap(false); renderPanel();
+  });
   $('#f-taxon').addEventListener('change', e => { S.taxon = e.target.value; renderMap(false); });
   $('#f-camp').addEventListener('change', e => {
     if (e.target.value !== 'all') return openCampaign(e.target.value);

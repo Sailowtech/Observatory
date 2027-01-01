@@ -140,25 +140,26 @@ function samplesChart(el, items, yTitle, unit) {
         OPTS);
 }
 
-// Composition des échantillons (plancton) : une barre empilée par échantillon, un segment par groupe (part en %).
+// Composition des échantillons (plancton) : une barre empilée par échantillon, un segment par groupe (part en %,
+// ou quantité dans l'unité donnée).
 // samples : [{ name, main, shares: { clé: % } }] ; groups : [{ key, label }], 5 au plus dans l'ordre fixe des couleurs,
 // plus « _other » en gris.
 const GROUP_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac'], OTHER_COLOR = '#5b6673';
-function compositionChart(el, samples, groups) {
+function compositionChart(el, samples, groups, unit = '%') {
   const acc = color('--acc'), x = samples.map(s => s.name);
   const flat = x.length < 5 && x.some(n => n.includes('<br>'));   // noms sur plusieurs lignes : écrits droit
   const data = groups.map((g, i) => ({
     type: 'bar', name: g.label, x, y: samples.map(s => s.shares[g.key] || 0),
     marker: { color: g.color || (g.key === '_other' ? OTHER_COLOR : GROUP_COLORS[i]),
       line: { color: '#ffffff', width: 2 } },
-    hovertemplate: `${g.label} : %{y:.1f} %<extra>%{x}</extra>`.replace(' : ', Obs.L(': ', ' : '))
+    hovertemplate: `${g.label} : %{y:.1f} ${unit}<extra>%{x}</extra>`.replace(' : ', Obs.L(': ', ' : '))
   }));
   Plotly.react(el, data, layout({ barmode: 'stack', bargap: .25, showlegend: true,
     legend: { orientation: 'h', x: 0, y: -0.42, yanchor: 'top', font: { size: 11 }, traceorder: 'normal' },
     margin: { l: 48, r: 12, t: 8, b: 120 },
     xaxis: { tickangle: flat ? 0 : -45, tickfont: { size: 10 }, type: 'category', tickvals: x,
       ticktext: samples.map(s => s.main ? `<b><span style="color:${acc}">${s.name}</span></b>` : s.name) },
-    yaxis: { title: { text: '%' }, range: [0, 100], ticksuffix: '' } }), OPTS);
+    yaxis: { title: { text: unit }, ...(unit === '%' ? { range: [0, 100] } : { rangemode: 'tozero' }) } }), OPTS);
 }
 
 const resizeCharts = root => root.querySelectorAll('.js-plotly-plot').forEach(el => Plotly.Plots.resize(el));

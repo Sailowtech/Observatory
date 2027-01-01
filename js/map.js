@@ -206,24 +206,33 @@ function ramp(t) {
 }
 
 // Marqueur du mode Plancton. parts : [{ share, color }] (en %) → anneau ; size : { share, color } → disque dont
-// l'aire suit la part. Contour en pointillé : tri des images en cours.
+// l'aire suit la part ; pie : disque partagé entre les parts, d'aire pie (en %) ; unknown : « ? ».
+// Contour en pointillé : tri des images en cours.
 function ringSvg(r) {
-  const R = r.group ? 27 : 18, c = R + 5, w = r.group ? 10 : 8, mid = R - w / 2, C = 2 * Math.PI * mid;
-  let s = '';
-  if (r.size) {
-    const q = r.size.share > 0 ? Math.max(3, R * Math.sqrt(r.size.share / 100)) : 0;
-    s = `<circle cx="${c}" cy="${c}" r="${R}" fill="#fff" fill-opacity=".72" stroke="#fff"/>`
-      + (q ? `<circle cx="${c}" cy="${c}" r="${q}" fill="${r.size.color}"/>` : `<circle cx="${c}" cy="${c}" r="4" fill="none" stroke="${Obs.OTHER_COLOR}" stroke-width="1.5"/>`);
-  } else {
-    const total = r.parts.reduce((a, p) => a + p.share, 0) || 1, gap = r.parts.length > 1 ? 1.5 : 0;
+  const R = r.group ? 27 : 18, c = R + 5, w = r.group ? 10 : 8;
+  const radius = share => share > 0 ? Math.max(3, R * Math.sqrt(share / 100)) : 0;
+  const disc = `<circle cx="${c}" cy="${c}" r="${R}" fill="#fff" fill-opacity=".72" stroke="#fff"/>`;
+  const arcs = (mid, w, gap) => {
+    const C = 2 * Math.PI * mid, total = r.parts.reduce((a, p) => a + p.share, 0) || 1;
     let at = 0;
-    s = `<circle cx="${c}" cy="${c}" r="${R + 1}" fill="#fff"/>`;
-    for (const p of r.parts) {
+    return r.parts.map(p => {
       const len = C * p.share / total;
-      s += `<circle cx="${c}" cy="${c}" r="${mid}" fill="none" stroke="${p.color}" stroke-width="${w}" stroke-dasharray="${Math.max(.6,
-        len - gap)} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 ${c} ${c})"/>`;
       at += len;
-    }
+      return `<circle cx="${c}" cy="${c}" r="${mid}" fill="none" stroke="${p.color}" stroke-width="${w}" stroke-dasharray="${Math.max(.6,
+        len - gap)} ${C}" stroke-dashoffset="${len - at}" transform="rotate(-90 ${c} ${c})"/>`;
+    }).join('');
+  };
+  let s = '';
+  if (r.unknown) {
+    s = disc + `<text x="${c}" y="${c}" dy=".36em" text-anchor="middle">?</text>`;
+  } else if (r.pie != null) {
+    const q = radius(r.pie);
+    s = disc + arcs(q / 2, q, 0);
+  } else if (r.size) {
+    const q = radius(r.size.share);
+    s = disc + (q ? `<circle cx="${c}" cy="${c}" r="${q}" fill="${r.size.color}"/>` : `<circle cx="${c}" cy="${c}" r="4" fill="none" stroke="${Obs.OTHER_COLOR}" stroke-width="1.5"/>`);
+  } else {
+    s = `<circle cx="${c}" cy="${c}" r="${R + 1}" fill="#fff"/>` + arcs(R - w / 2, w, r.parts.length > 1 ? 1.5 : 0);
     if (r.count > 1) s += `<text x="${c}" y="${c}" dy=".36em" text-anchor="middle">${r.count}</text>`;
   }
   // tri en cours : tirets sur un fond blanc, pour se voir aussi sur le lac foncé

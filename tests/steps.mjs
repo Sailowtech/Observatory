@@ -32,8 +32,12 @@ export const STEPS = [
     for (const o of [...t.options].map(o => o.value).concat('')) {
       T.set(t, o); await T.wait(60);
     }
+    // pourcentage ou concentration : carte, légende et graphique par sortie
+    document.querySelector('[data-unit=conc]').click(); await T.wait(300);
+    for (const o of [[...t.options].at(-1).value, '']) { T.set(t, o); await T.wait(60); }
     for (let i = 0; i < 5 && !document.querySelector('.ringmark.on'); i++) { document.querySelector('.ringmark').click(); await T.wait(400); }
     await T.filled('#panel #pcomp', 'fiche de l’échantillon');
+    document.querySelector('[data-unit=share]').click(); await T.wait(300);
   }],
   ['carte, retour au mode Tout', async () => {
     document.querySelector('[data-mode=all]').click(); await T.wait(400);

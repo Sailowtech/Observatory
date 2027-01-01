@@ -19,6 +19,7 @@ const S = {
   // ce qui est affiché
   view: 'carte',            // page ouverte
   mode: 'all', taxon: '',   // mode de la carte ('all' ou 'plankton') et espèce choisie
+  unit: 'share',            // mode Plancton : 'share' (pourcentage) ou 'conc' (organismes par litre)
   span: 'all',              // période de la carte
   sel: null,                // sélection : { kind, cid, lat, lon… }
   pv: null, sv: null, lv: null,   // grandeur affichée : campagne, station, lieu
