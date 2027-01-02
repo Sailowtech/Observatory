@@ -22,6 +22,7 @@ const S = {
   unit: 'share',            // mode Plancton : 'share' (pourcentage) ou 'conc' (organismes par litre)
   span: 'all',              // période de la carte
   sel: null,                // sélection : { kind, cid, lat, lon… }
+  c25Open: false,           // explication de la conductivité à 25 °C dépliée
   wideChart: false,         // graphique d'un profil : cadré sur lui (false) ou sur tous ceux de la campagne (true)
   pv: null, sv: null, lv: null,   // grandeur affichée : campagne, station, lieu
   period: '7j',             // période du graphique d'une station
@@ -170,11 +171,37 @@ function addC25(R) {
 }
 // Mesures d'une campagne avec les grandeurs calculées, pour les graphiques
 const chartRows = c => rows(c.id).then(R => RAW_CONDUCTIVITY.includes(c.instrument) ? addC25(R) : R);
-const c25Note = v => v === C25.name
-  ? L(' Computed from the raw conductivity and the temperature (1.91 % per °C): this is the one to compare between places and dates.',
-    ' Calculée à partir de la conductivité brute et de la température (1,91 % par °C) : c’est elle qu’il faut comparer entre lieux et dates.')
-  : L(' Raw conductivity: it rises by about 2 % per °C, even if the water is the same.',
-    ' Conductivité brute : elle monte d’environ 2 % par °C, même si l’eau est la même.');
+const C25_HELP = () => L(`<p>It is the conductivity the water <b>would have if it were at 25&nbsp;°C</b>.</p>
+  <p>Conductivity tells how easily an electric current passes through the water. It depends on two things:</p>
+  <ul><li><b>dissolved salts</b> (calcium, bicarbonates…): the more there are, the better the current passes. This is what we want to know;</li>
+  <li><b>temperature</b>: in warmer water the current passes better, about 2&nbsp;% more per degree, even if the water is the same.</li></ul>
+  <p>Two raw values can therefore differ just because of the temperature. Bringing them all to 25&nbsp;°C, the usual convention, removes this effect.</p>
+  <p><b>Example, Lake Geneva, 22 March 2026:</b> 196.4&nbsp;µS/cm in water at 9.2&nbsp;°C and 193.5&nbsp;µS/cm in water at 8.7&nbsp;°C.
+  At 25&nbsp;°C, both give 281&nbsp;µS/cm: about the same amount of salts, one is just a little warmer.</p>
+  <p>The value at 25&nbsp;°C is the one to compare between places and dates. The raw value is what the probe measured, and the one kept in the files.</p>`,
+  `<p>C’est la conductivité que l’eau <b>aurait si elle était à 25&nbsp;°C</b>.</p>
+  <p>La conductivité dit à quel point l’eau laisse passer le courant électrique. Elle dépend de deux choses :</p>
+  <ul><li><b>les sels dissous</b> (calcium, bicarbonates…) : plus il y en a, mieux le courant passe. C’est ce qu’on cherche à connaître ;</li>
+  <li><b>la température</b> : dans une eau plus chaude, le courant passe mieux, environ 2&nbsp;% de plus par degré, même si l’eau est la même.</li></ul>
+  <p>Deux valeurs brutes peuvent donc être différentes juste à cause de la température. Les ramener toutes à 25&nbsp;°C, la convention habituelle, enlève cet effet.</p>
+  <p><b>Exemple, Léman, 22 mars 2026 :</b> 196,4&nbsp;µS/cm dans une eau à 9,2&nbsp;°C et 193,5&nbsp;µS/cm dans une eau à 8,7&nbsp;°C.
+  À 25&nbsp;°C, les deux donnent 281&nbsp;µS/cm : à peu près autant de sels, l’une est juste un peu plus chaude.</p>
+  <p>C’est la valeur à 25&nbsp;°C qu’il faut comparer entre lieux et dates. La valeur brute est celle que la sonde a mesurée, et celle que gardent les fichiers.</p>`);
+// Sous la légende d'un graphique de conductivité : une phrase, et l'explication à déplier
+// v : grandeur affichée, vars : celles du graphique
+function c25Note(cap, v, vars) {
+  cap.parentElement.querySelector('.c25')?.remove();
+  if (!vars.includes(C25.name) || !v.startsWith('conductivity')) return;
+  cap.textContent += v === C25.name
+    ? L(' Computed from the raw conductivity and the temperature (1.91 % per °C).',
+      ' Calculée à partir de la conductivité brute et de la température (1,91 % par °C).')
+    : L(' Raw conductivity: it rises by about 2 % per °C, even if the water is the same.',
+      ' Conductivité brute : elle monte d’environ 2 % par °C, même si l’eau est la même.');
+  cap.insertAdjacentHTML('afterend', `<details class="c25"${S.c25Open ? ' open' : ''}><summary>${
+    L('What is conductivity at 25 °C?', 'C’est quoi, la conductivité à 25 °C ?')}</summary>${C25_HELP()}</details>`);
+  const d = cap.nextElementSibling;
+  d.addEventListener('toggle', () => { S.c25Open = d.open; });
+}
 
 // Profil lisible : médiane par tranche de profondeur (descente, palier et remontée confondus).
 // Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles. La tranche de surface aussi : la sonde n'y est

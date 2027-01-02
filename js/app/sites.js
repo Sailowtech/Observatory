@@ -2,7 +2,7 @@
 (function () {
 const {
   L, createMap, CONFIG, point, esc, pl, TXT, fDate, $, n2, n0, fDT, n1, siteById, S, siteVisits, panelEl,
-  ptsTxt, ficheHash, rows, chartRows, C25, c25Note, siteOf, distM, castsOf, profileBins, fewChecked, sortingList, FEW_WHY,
+  ptsTxt, ficheHash, rows, chartRows, c25Note, siteOf, distM, castsOf, profileBins, fewChecked, sortingList, FEW_WHY,
   composition, openCampaign, setTitle
 } = Obs;
 
@@ -75,9 +75,8 @@ async function renderSitePage() {
     S.lmap = createMap($('#lmap'), CONFIG, x => { if (x.cid) openCampaign(x.cid, x); });
     S.lmap.setData({ points: all.flatMap(p => Obs.markersOf(p.c, p).map(m => point(p.lon, p.lat, m))),
       lines: [] });
-    S.lmap.setSites([{ ...s, grouped: false, count: all.length, labelDy: 0 }]);
     S.lmap.fit([[s.lon, s.lat], ...all.map(p => [p.lon, p.lat])]);
-    S.lmap.setSites([{ ...s, grouped: false, count: all.length, labelDy: S.lmap.pxOf(s.lat, s.lon, s.radius_m) }]);
+    S.lmap.setSites([{ ...s, grouped: false, count: all.length }]);
   }
   await Promise.all([renderSiteChart(s, v), renderSitePlankton(s, v)]);
 }
@@ -139,8 +138,8 @@ async function renderSiteChart(s, v) {
       'profil')}, du plus ancien (clair) au plus récent (foncé). Médiane par tranche de ${n2(step)} m${traces.some(x =>
         x.doubtful)
         ? ' ; certains profils n’ont que des mesures douteuses'
-        : ', mesures douteuses exclues'}.`)
-    + (vars.includes(C25.name) && S.lv.startsWith('conductivity') ? c25Note(S.lv) : '');
+        : ', mesures douteuses exclues'}.`);
+  c25Note($('#lcap'), S.lv, vars);
 }
 
 Object.assign(Obs, {

@@ -174,8 +174,7 @@ function renderMap(fit) {
         grouped: true, count: g.items.length, hot: k === sectorOn })),
     ...[...bySite].filter(([id]) => !inLabel(siteById(id))).map(([id, l]) => {
       const s = siteById(id);
-      return { ...s, grouped: grouped.has(id), count: l.length, labelDy: S.map.pxOf(s.lat, s.lon, s.radius_m),
-        hot: id === siteOn };
+      return { ...s, grouped: grouped.has(id), count: l.length, hot: id === siteOn };
     })
   ]);
   const showSt = $('#k-fixed').checked;

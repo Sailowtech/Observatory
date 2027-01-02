@@ -2,7 +2,7 @@
 (function () {
 const {
   L, profileChart, seriesChart, point, esc, descHtml, TXT, fDate, key, badge, fDT, n2, $, n0, S, ficheHash,
-  panelEl, permSt, siteById, camp, pub, startOf, posOf, isLive, liveBadge, tilesLine, chartRows, C25, c25Note, castsOf, siteOf,
+  panelEl, permSt, siteById, camp, pub, startOf, posOf, isLive, liveBadge, tilesLine, chartRows, c25Note, castsOf, siteOf,
   profileBins, curMap, renderLakesPanel, renderSamplePanel, legend, calibLine, newestFirst
 } = Obs;
 
@@ -196,8 +196,8 @@ async function renderPanel() {
         ? 'l’autre'
         : `les ${nSt - 1} autres`}${S.wideChart ? '' : ', s’ils tiennent dans l’échelle'}. ` : ''}Médiane par tranche de ${n2(step)} m, sans celle de la surface${doubtful
         ? ''
-        : ', mesures douteuses exclues'}.`)
-      + (vars.includes(C25.name) && S.pv.startsWith('conductivity') ? c25Note(S.pv) : '');
+        : ', mesures douteuses exclues'}.`);
+    c25Note($('#pcap'), S.pv, vars);
   } else {
     const s = sel.slice().sort((a, b) => a.time < b.time ? -1 : 1);
     seriesChart(el, [{ name: V.label, x: s.map(r => r.time), y: s.map(r => r.value) }], `${V.label} (${V.unit})`,

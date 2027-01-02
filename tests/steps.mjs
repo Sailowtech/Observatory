@@ -12,6 +12,7 @@ export const STEPS = [
       document.querySelector('#panel [data-pstep="1"]:not(:disabled)')?.click(); await T.wait(200);
       for (const w of ['1', '']) { document.querySelector(`#panel [data-wide="${w}"]`)?.click(); await T.wait(150); }
       [...document.querySelectorAll('#panel [data-pv]')].at(-1)?.click(); await T.wait(200);
+      document.querySelector('#panel .c25 summary')?.click();
     }
   }],
   ['carte, périodes et types', async () => {

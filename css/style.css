@@ -337,6 +337,9 @@ td .row{gap:6px}
 .pbar button{min-width:32px;min-height:32px;padding:0;font-size:18px;line-height:1;border:1px solid var(--line2);border-radius:8px;background:var(--bg)}
 .pbar button:disabled{opacity:.35;cursor:default}
 .caption{margin:2px 0 10px;font-size:12px}
+.c25{margin:0 0 12px;font-size:13px;line-height:1.55}.c25>summary{font-size:13px;color:var(--brand)}
+.c25>summary::before{content:'›';font-size:17px;line-height:1;transition:rotate .15s}.c25[open]>summary::before{rotate:90deg}
+.c25 p{margin:0 0 8px}.c25 ul{margin:0 0 8px;padding-left:18px}
 details.about{margin:14px 0 4px;border-top:1px solid var(--line);padding-top:10px}
 details.about>summary{cursor:pointer;font-weight:600;color:var(--brand);list-style-position:outside;margin-left:16px}
 details.about[open]>summary{margin-bottom:6px}

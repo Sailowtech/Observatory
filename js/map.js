@@ -325,7 +325,7 @@ function createMap(el, cfg, onSelect, onZoom) {
   const renderer = L.canvas({ padding: .2, tolerance: 6 });
   const gLines = L.layerGroup().addTo(map), gValues = L.layerGroup().addTo(map);
   const gSites = L.layerGroup().addTo(map);
-  let sites = [], selSite = null;
+  let sites = [], labels = [], selSite = null;
   const gPoints = L.layerGroup().addTo(map), gStations = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map),
     gRings = L.layerGroup().addTo(map);
   let rings = [], marks = [], ptKey = '';
@@ -439,6 +439,17 @@ function createMap(el, cfg, onSelect, onZoom) {
     // Vue rapprochée : un cercle discret montre son rayon, les points sont affichés.
     // Le lieu choisi passe en orange (cercle et étiquette) au lieu d'un anneau au centre.
     setSites(list) {
+      // étiquettes déjà à l'écran : celle qui change de forme (nom au bord du cercle <-> pastille) glisse vers sa nouvelle place
+      const box = m => m.getElement()?.firstElementChild?.getBoundingClientRect();
+      const was = new Map(labels.map(l => [l.id, { grouped: l.grouped, r: box(l.m) }]));
+      labels = [];
+      const label = (s, m) => {
+        m.addTo(gSites); labels.push({ id: s.id, grouped: !!s.grouped, m });
+        const o = was.get(s.id), r = o?.r?.width && o.grouped !== !!s.grouped && !calm.matches && box(m);
+        if (r) m.getElement().firstElementChild.animate([
+          { translate: `${o.r.x + o.r.width / 2 - r.x - r.width / 2}px ${o.r.y + o.r.height / 2 - r.y - r.height / 2}px` },
+          { translate: '0px 0px' }], { duration: SPREAD_MS, easing: 'ease-in-out' });
+      };
       sites = list;
       gSites.clearLayers();
       for (const s of list) {
@@ -449,7 +460,7 @@ function createMap(el, cfg, onSelect, onZoom) {
             : ''}${s.zone || s.sector || s.zones
               ? ' zone'
               : ''}${s.centred ? ' ctr' : ''}"><b>${s.count}</b><span>${s.name}</span></span>`;
-          L.marker([s.lat, s.lon],
+          label(s, L.marker([s.lat, s.lon],
             { icon: L.divIcon({ className: 'sitemark', html, iconSize: null,
               iconAnchor: s.centred ? [0, 0] : [14, 14] }),
               title: s.name, keyboard: true, riseOnHover: true })
@@ -459,8 +470,7 @@ function createMap(el, cfg, onSelect, onZoom) {
               ? { kind: 'sector', id: s.sector }
               : s.zone
               ? { kind: 'zone', id: s.zone }
-              : { kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
-            .addTo(gSites);
+              : { kind: 'site', id: s.id, lat: s.lat, lon: s.lon })));
         } else {
           // trait clair bordé de sombre : visible sur l'eau foncée comme sur les fonds clairs
           L.circle([s.lat, s.lon],
@@ -471,12 +481,12 @@ function createMap(el, cfg, onSelect, onZoom) {
             { renderer, radius: s.radius_m, color: on ? COL.acc : '#fff', opacity: on ? 1 : .9,
               weight: on ? 2.6 : 1.4, dashArray: '5 4', fill: false, interactive: false })
             .addTo(gSites);
-          L.marker([s.lat, s.lon],
+          // nom posé sur le bord nord du cercle : il le suit pendant le zoom
+          label(s, L.marker([s.lat + s.radius_m / 111195, s.lon],
             { icon: L.divIcon({ className: 'sitelabel' + (on ? ' on' : ''), html: `<span>${s.name}</span>`,
-              iconSize: null, iconAnchor: [0, s.labelDy + 20] }),
+              iconSize: null, iconAnchor: [0, 20] }),
               interactive: true, keyboard: false })
-            .on('click', () => onSelect({ kind: 'site', id: s.id, lat: s.lat, lon: s.lon }))
-            .addTo(gSites);
+            .on('click', () => onSelect({ kind: 'site', id: s.id, lat: s.lat, lon: s.lon })));
         }
       }
     },
@@ -500,11 +510,6 @@ function createMap(el, cfg, onSelect, onZoom) {
     zoom: () => map.getZoom(),
     px(lat, lon) { const p = map.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; },
     at(x, y) { const p = map.containerPointToLatLng([x, y]); return { lat: p.lat, lon: p.lng }; },
-    // pixels entre le centre d'un lieu et le bord de son cercle, au zoom actuel (pour placer l'étiquette)
-    pxOf(lat, lon, m) {
-      const a = map.latLngToContainerPoint([lat, lon]), b = map.latLngToContainerPoint([lat + m / 111320, lon]);
-      return Math.abs(a.y - b.y);
-    },
     flyTo(lat, lon, z) { map.setView([lat, lon], z, { animate: false }); },
     select(s) {
       gSel.clearLayers();
