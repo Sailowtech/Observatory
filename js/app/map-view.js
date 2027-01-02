@@ -3,7 +3,7 @@
 const {
   L, line, point, localName, $, n0, esc, key, n1, n2, S, pub, samplesOf, imagesOf, profilesOf, isLive, SITE_ZOOM, inSpan, stOf, AT_SITE,
   siteOf, zoneAt, LAKE_ZOOM, ZONE_PX, SECTOR_ZOOM, sectorAt, siteById, GROUP_ZOOM, posOf, latestOf,
-  posAtSite, camp, permSt, renderPlanktonMap, setMode, newestFirst
+  posAtSite, camp, permSt, markersOf, renderPlanktonMap, setMode, newestFirst
 } = Obs;
 
 // Compteurs en haut à droite : l'ensemble des données, ou le détail du plancton dans le mode Plancton
@@ -74,9 +74,7 @@ function renderMap(fit) {
     } else st.forEach(s => {
       const site = AT_SITE.has(c.kind) && siteOf(s.lat, s.lon);
       if (site) { if (!bySite.has(site.id)) bySite.set(site.id, []); bySite.get(site.id).push(s); }
-      points.push(point(s.lon, s.lat, { cid: c.id, kind: c.kind, lat: s.lat, lon: s.lon, site: site
-        ? site.id
-        : null }));
+      for (const m of markersOf(c, s)) points.push(point(s.lon, s.lat, { ...m, site: site ? site.id : null }));
     });
   }
   // Vue très large : quand les mesures d'une zone (le Léman…) se tassent à l'écran, elles n'ont plus qu'une
@@ -253,7 +251,7 @@ function openCampaign(cid, pos) {
   $('#f-camp').value = c.status === 'validated' ? cid : 'all';
   $('#k-' + c.kind).checked = true;
   if (!st.every(s => inSpan(s.t_start))) { S.span = 'all'; $('#f-span').value = 'all'; }
-  S.sel = { cid, kind: c.kind, lat: pos ? pos.lat : st[0].lat, lon: pos ? pos.lon : st[0].lon };
+  S.sel = { cid, kind: c.kind, lat: pos ? pos.lat : st[0].lat, lon: pos ? pos.lon : st[0].lon, auto: !pos };
   location.hash = 'carte';
   renderMap(false);
   // on va voir ses points, les autres restent affichés

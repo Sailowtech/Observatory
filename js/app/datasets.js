@@ -88,7 +88,7 @@ function ficheMapData(f) {
     if (f.c.kind === 'track' && st.length > 1)
       lines.push(line(st.slice().sort((a, b) => a.t_start < b.t_start ? -1 : 1).map(s => [s.lon, s.lat]),
         { cid: f.c.id, kind: 'track' }));
-    else st.forEach(s => points.push(point(s.lon, s.lat, { cid: f.c.id, kind: f.c.kind, lat: s.lat, lon: s.lon })));
+    else st.forEach(s => points.push(...Obs.markersOf(f.c, s).map(m => point(s.lon, s.lat, m))));
     S.fmap.setStations([]);
   } else {
     const p = posOf(f.st);

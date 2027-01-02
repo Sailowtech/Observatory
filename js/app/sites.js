@@ -73,7 +73,7 @@ async function renderSitePage() {
           .join('')}</tbody></table></div>`;
     setTitle(s.name);
     S.lmap = createMap($('#lmap'), CONFIG, x => { if (x.cid) openCampaign(x.cid, x); });
-    S.lmap.setData({ points: all.map(p => point(p.lon, p.lat, { cid: p.c.id, kind: p.c.kind, lat: p.lat, lon: p.lon })),
+    S.lmap.setData({ points: all.flatMap(p => Obs.markersOf(p.c, p).map(m => point(p.lon, p.lat, m))),
       lines: [] });
     S.lmap.setSites([{ ...s, grouped: false, count: all.length, labelDy: 0 }]);
     S.lmap.fit([[s.lon, s.lat], ...all.map(p => [p.lon, p.lat])]);

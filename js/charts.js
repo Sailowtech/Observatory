@@ -33,7 +33,7 @@ function valueAxis(traces, xTitle, unit) {
   const xaxis = { title: { text: xTitle } };
   if (xs.length) {
     const lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2;
-    const span = Math.max(Math.abs(mid) * .02, unit === '°C' ? 1 : 0);
+    const span = unit === '°C' ? .4 : Math.abs(mid) * .01;
     if (hi - lo < span) xaxis.range = [mid - span / 2, mid + span / 2];
   }
   return xaxis;
@@ -48,8 +48,8 @@ function profileChart(el, traces, xTitle, unit) {
     line: { color: t.main ? acc : mute, width: t.main ? 2.5 : 1.1 }, opacity: t.main
       ? 1
       : traces.length > 8
-      ? .28
-      : .45,
+      ? .4
+      : .5,
     hovertemplate: `%{x:.2f} ${unit} ${Obs.L ? Obs.L('at', 'à') : 'à'} %{y:.1f} m<extra>${t.name}</extra>`
   }));
   data.sort((a, b) => (a.line.color === acc) - (b.line.color === acc));

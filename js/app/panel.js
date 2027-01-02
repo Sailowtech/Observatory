@@ -75,7 +75,14 @@ async function renderPanel() {
     const keys = profs.map(p => p.k);
     nSt = keys.length;
     const pk = key(S.sel.lat, S.sel.lon);
-    const k = keys.includes(S.sel.cast) ? S.sel.cast : keys.find(x => x.startsWith(pk + '|')) || keys[0];
+    let k = keys.includes(S.sel.cast) ? S.sel.cast : keys.find(x => x.startsWith(pk + '|')) || keys[0];
+    if (S.sel.auto) {                        // campagne ouverte sans choisir de profil : le premier qui a des mesures valables
+      const good = new Set(R.filter(r => +r.quality_flag < 3).map(cast)), p = profs.find(x => good.has(x.k));
+      if (p) k = p.k;
+      const { lat, lon } = profs.find(x => x.k === k);
+      S.sel = { cid: c.id, kind: c.kind, lat, lon, cast: k };
+      curMap()?.select(S.sel);
+    }
     stationIdx = keys.indexOf(k);
     here = R.filter(r => cast(r) === k);
   }
@@ -150,13 +157,13 @@ async function renderPanel() {
       const k = cast(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r);
     });
     const zmax = Math.max(...R.filter(r => r.depth_m != null).map(r => +r.depth_m));
-    const step = zmax <= 15 ? .5 : zmax <= 120 ? 1 : 5;
+    const step = zmax <= 3 ? .2 : zmax <= 15 ? .5 : zmax <= 120 ? 1 : 5;
     const mainK = cast(f);
     let doubtful = false;
     const profiles = [...groups].map(([k, g], i) => {
       const b = profileBins(g, step); if (b.doubtful && k === mainK) doubtful = true;
-      return { name: `Station ${i + 1}`, x: b.v, y: b.z, main: k === mainK };
-    });
+      return { name: `Station ${i + 1}`, x: b.v, y: b.z, main: k === mainK, doubtful: b.doubtful };
+    }).filter(t => t.main || !t.doubtful);   // un autre profil tout entier douteux écraserait l'échelle
     profileChart(el, profiles, `${V.label} (${V.unit})`, V.unit);
     const mp = profiles.find(t => t.main) || { x: [], y: [] };
     const m = mp.y.map((z, i) => ({ depth_m: z, value: mp.x[i] }));

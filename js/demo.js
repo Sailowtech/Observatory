@@ -141,6 +141,7 @@ function stationsOf(cid, rows) {
     if (r.depth_m != null) s.max_depth = Math.max(s.max_depth ?? 0, r.depth_m);
     if (!s.variables.includes(r.variable)) s.variables.push(r.variable);
   }
+  for (const s of g.values()) s.casts = Obs.countCasts(rows.filter(r => Obs.key(r.lat, r.lon) === Obs.key(s.lat, s.lon)));
   return [...g.values()];
 }
 

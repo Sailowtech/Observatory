@@ -248,6 +248,32 @@ const FAR_ZOOM = 9;
 const BUBBLE_ZOOM = 12;      // le zoom où les échantillons affichent leur nom (SITE_ZOOM, js/app/state.js)
 const markIcon = kind => `<span class="mk ${kind}"><svg aria-hidden="true"><use href="#mk-${kind}"/></svg></span>`;
 
+// Repères au même endroit, ou qui se toucheraient à l'écran : écartés, et reliés à leur vrai point par un trait fin.
+// Le marqueur reste au vrai point ; seul son dessin est décalé (css/style.css, .apart).
+const SPREAD_ZOOM = 12;      // de plus loin, seuls les repères exactement au même endroit sont un peu écartés, sans trait
+const MARK_PX = 28;          // place gardée à l'écran pour chaque repère
+// pts : [{ x, y }] en pixels -> [{ dx, dy }]
+function spreadMarks(pts) {
+  const same = new Map();
+  for (const p of pts) { const k = `${p.x},${p.y}`; same.set(k, [...same.get(k) || [], p]); }
+  const out = pts.map(p => {                         // au même endroit : côte à côte, au-dessus du point
+    const l = same.get(`${p.x},${p.y}`), n = l.length;
+    return n > 1 ? { x: p.x + (l.indexOf(p) - (n - 1) / 2) * 32, y: p.y - 24 } : { x: p.x, y: p.y };
+  });
+  for (let n = 0, moved = true; moved && n < 60; n++) {
+    moved = false;
+    out.forEach((a, i) => out.slice(i + 1).forEach(b => {
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d > MARK_PX - .5) return;
+      const ux = d ? (b.x - a.x) / d : 1, uy = d ? (b.y - a.y) / d : 0, m = (MARK_PX - d) / 2;
+      a.x -= ux * m; a.y -= uy * m; b.x += ux * m; b.y += uy * m;
+      moved = true;
+    }));
+  }
+  return out.map((o, i) => ({ dx: Math.round(o.x - pts[i].x), dy: Math.round(o.y - pts[i].y) }));
+}
+const STALK = '<svg class="stalk" aria-hidden="true"><line/><line/><circle r="3"/></svg>';
+
 // Petite bulle posée sur le bord d'un anneau : mois à gauche, maille du filet à droite
 const bubble = (cls, text) => text ? `<i class="bub ${cls}">${text}</i>` : '';
 
@@ -288,8 +314,26 @@ function createMap(el, cfg, onSelect, onZoom) {
     gRings = L.layerGroup().addTo(map);
   let rings = [], marks = [], ptKey = '';
   // vue large : les repères se réduisent à de petits points (css/style.css)
-  const far = () => el.classList.toggle('far', map.getZoom() < FAR_ZOOM);
+  const far = () => {
+    el.classList.toggle('far', map.getZoom() < FAR_ZOOM);
+    el.classList.toggle('spread', map.getZoom() >= SPREAD_ZOOM);
+  };
   map.on('zoomend', far); far();
+  const spread = () => {
+    const close = map.getZoom() >= SPREAD_ZOOM, pts = marks.map(({ m }) => map.project(m.getLatLng()));
+    const off = close ? spreadMarks(pts) : pts.map((p, i) => {
+      const l = pts.filter(q => q.equals(p));
+      return { dx: l.length > 1 ? (l.indexOf(p) - (l.length - 1) / 2) * 15 : 0, dy: 0 };
+    });
+    marks.forEach(({ m }, i) => {
+      const e = m.getElement(), { dx, dy } = off[i], on = Math.hypot(dx, dy) > 3;
+      if (!e) return;
+      e.classList.toggle('apart', on);
+      e.style.setProperty('--dx', on ? dx + 'px' : '0px'); e.style.setProperty('--dy', on ? dy + 'px' : '0px');
+      e.querySelectorAll('line').forEach(l => { l.setAttribute('x2', dx); l.setAttribute('y2', dy); });
+    });
+  };
+  map.on('zoomend', spread);
   // Bulles des anneaux : de près, toujours affichées ; de plus loin, cachées (légende comprise) quand tous les
   // anneaux à l'écran ont le même mois et la même maille
   const sameNet = () => {
@@ -327,13 +371,14 @@ function createMap(el, cfg, onSelect, onZoom) {
       marks = points.map(f => {
         const p = f.properties;
         const m = L.marker(ll(f.geometry.coordinates),
-          { icon: L.divIcon({ className: 'ptmark', html: markIcon(p.kind), iconSize: [26, 26], iconAnchor: [13, 13] }),
+          { icon: L.divIcon({ className: 'ptmark', html: STALK + markIcon(p.kind), iconSize: [26, 26], iconAnchor: [13, 13] }),
             title: Obs.TXT.KIND[p.kind], alt: Obs.TXT.KIND[p.kind], keyboard: true, riseOnHover: true,
             zIndexOffset: -500 })                       // sous les étiquettes des lacs et les stations
-          .on('click', () => onSelect({ cid: p.cid, kind: p.kind, lat: p.lat, lon: p.lon }))
+          .on('click', () => onSelect({ cid: p.cid, kind: p.kind, lat: p.lat, lon: p.lon, cast: p.cast }))
           .addTo(gPoints);
         return { m, p };
       });
+      spread();
     },
     // Stations en continu : losange avec la dernière valeur ; anneau animé si elles émettent
     setStations(list) {
@@ -425,7 +470,8 @@ function createMap(el, cfg, onSelect, onZoom) {
       gSel.clearLayers();
       const site = s && s.kind === 'site' ? s.id : null;
       if (site !== selSite) { selSite = site; this.setSites(sites); }
-      const same = p => !!s && p.cid === s.cid && Obs.key(p.lat, p.lon) === Obs.key(s.lat, s.lon);
+      const same = p => !!s && p.cid === s.cid && Obs.key(p.lat, p.lon) === Obs.key(s.lat, s.lon)
+        && (!p.cast || p.cast === (s.cast || Obs.key(s.lat, s.lon) + '|0'));
       let found = false;                                // le repère choisi grandit et prend un anneau orange
       for (const { m, p } of marks) {
         const on = same(p); found = found || on;

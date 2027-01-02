@@ -118,6 +118,13 @@ body.has-demo{--demo-h:37px}
 .far .ptmark .mk svg{display:none}
 .far .ptmark:hover .mk{transform:scale(.6)}
 .far .ptmark.on .mk{transform:scale(.62);box-shadow:0 0 0 5px var(--acc)}
+.ptmark.apart{pointer-events:none!important}
+.apart .mk{pointer-events:auto;cursor:pointer;position:relative;z-index:1;translate:var(--dx) var(--dy)}
+.far .apart .mk{translate:none}
+.ptmark .stalk{z-index:0;display:none;position:absolute;left:13px;top:13px;width:1px;height:1px;overflow:visible}
+.spread .apart .stalk{display:block}
+.stalk line{stroke:#fff;stroke-width:3.5}.stalk line+line{stroke:var(--ink);stroke-width:1.3}
+.stalk circle{fill:var(--ink);stroke:#fff;stroke-width:1.2}
 .ringmark{background:none;border:0}
 .ring{display:block;position:relative;cursor:pointer}
 .ring svg{display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}

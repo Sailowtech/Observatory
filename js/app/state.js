@@ -49,6 +49,12 @@ const nOf = cid => stOf(cid).reduce((a, s) => a + +s.n, 0);
 // pour une sonde (un instant) et pour le plancton (une espèce dans un échantillon).
 const samplesOf = c => c.samples?.length || stOf(c.id).length;
 const imagesOf = c => (c.samples || []).reduce((a, x) => a + (+x.images_validated || 0), 0);
+// Repères d'une position : un par descente de sonde (casts, compté par tools/build.mjs), sinon un seul
+const markersOf = (c, s) => {
+  const p = { cid: c.id, kind: c.kind, lat: s.lat, lon: s.lon };
+  return c.kind === 'profile' && s.casts > 1
+    ? Array.from({ length: s.casts }, (_, i) => ({ ...p, cast: `${Obs.key(s.lat, s.lon)}|${i}` })) : [p];
+};
 const profilesOf = c => c.profiles ?? stOf(c.id).length;
 const contentTxt = c => c.kind === 'profile' ? pl(profilesOf(c), 'profile', 'profil')
   : c.kind === 'plankton' || c.kind === 'sample' ? pl(samplesOf(c), 'sample', 'échantillon')
@@ -195,7 +201,7 @@ const SITE_NAME = document.title;
 const setTitle = page => { document.title = page ? `${page} – ${SITE_NAME}` : SITE_NAME; };
 
 Object.assign(Obs, {
-  newestFirst, periodButtons, setTitle, samplesOf, imagesOf, profilesOf, contentTxt,
+  newestFirst, periodButtons, setTitle, samplesOf, imagesOf, profilesOf, markersOf, contentTxt,
   S, pub, nOf, isLive, startOf, rows, zoneAt, LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM,
   stOf, AT_SITE, ZONE_PX, siteById, GROUP_ZOOM, posOf, latestOf, posAtSite, camp, siteVisits, panelEl, ptsTxt,
   ficheHash, distM, profileBins, permSt, liveBadge, tilesLine, curMap, varsOf, lastTime, dataBase,
