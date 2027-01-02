@@ -145,6 +145,37 @@ function rows(cid) {
   return S.cache.get(cid);
 }
 
+// Conductivité ramenée à 25 °C, calculée à l'affichage (les fichiers gardent la mesure brute) : sans elle, deux eaux
+// identiques mais de températures différentes n'ont pas la même conductivité. Correction usuelle en eau douce.
+// Seulement pour les sondes connues pour donner la valeur brute : d'autres corrigent déjà elles-mêmes.
+const RAW_CONDUCTIVITY = ['Make CTD'];
+const C25 = { name: 'conductivity_25', label: 'Conductivité à 25 °C', label_en: 'Conductivity at 25 °C', unit: 'µS/cm',
+  medium: 'computed' };
+const C25_PER_DEG = .0191;
+function addC25(R) {
+  const pairs = new Map(), out = [];
+  for (const r of R) {
+    out.push(r);
+    if (r.variable !== 'conductivity' && r.variable !== 'temperature') continue;
+    const k = [r.time, r.lat, r.lon, r.depth_m].join(), p = pairs.get(k) || {};
+    p[r.variable] = r; pairs.set(k, p);
+    const c = p.conductivity, t = p.temperature;
+    if (c && t) {
+      out.push({ ...c, variable: C25.name, value: c.value / (1 + C25_PER_DEG * (t.value - 25)),
+        quality_flag: Math.max(c.quality_flag, t.quality_flag) });
+      pairs.delete(k);
+    }
+  }
+  return out;
+}
+// Mesures d'une campagne avec les grandeurs calculées, pour les graphiques
+const chartRows = c => rows(c.id).then(R => RAW_CONDUCTIVITY.includes(c.instrument) ? addC25(R) : R);
+const c25Note = v => v === C25.name
+  ? L(' Computed from the raw conductivity and the temperature (1.91 % per °C): this is the one to compare between places and dates.',
+    ' Calculée à partir de la conductivité brute et de la température (1,91 % par °C) : c’est elle qu’il faut comparer entre lieux et dates.')
+  : L(' Raw conductivity: it rises by about 2 % per °C, even if the water is the same.',
+    ' Conductivité brute : elle monte d’environ 2 % par °C, même si l’eau est la même.');
+
 // Profil lisible : médiane par tranche de profondeur (descente, palier et remontée confondus).
 // Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles. La tranche de surface aussi : la sonde n'y est
 // pas toujours entièrement dans l'eau.
@@ -205,7 +236,7 @@ const setTitle = page => { document.title = page ? `${page} – ${SITE_NAME}` : 
 
 Object.assign(Obs, {
   newestFirst, periodButtons, setTitle, samplesOf, imagesOf, profilesOf, markersOf, contentTxt,
-  S, pub, nOf, isLive, startOf, rows, zoneAt, LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM,
+  S, pub, nOf, isLive, startOf, rows, chartRows, C25, c25Note, zoneAt, LAKE_ZOOM, SECTOR_ZOOM, sectorAt, siteOf, inSpan, SITE_ZOOM,
   stOf, AT_SITE, ZONE_PX, siteById, GROUP_ZOOM, posOf, latestOf, posAtSite, camp, siteVisits, panelEl, ptsTxt,
   ficheHash, distM, profileBins, permSt, liveBadge, tilesLine, curMap, varsOf, lastTime, dataBase,
   ficheUrl, selInSpan

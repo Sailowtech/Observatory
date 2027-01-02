@@ -112,7 +112,7 @@ function renderAll() {
 
 async function reload() {
   S.cache.clear(); S.zoneOf.clear(); S.plk = null;
-  S.cat = Obs.catLabels(Object.fromEntries((await S.be.catalogue()).map(v => [v.name, v])));
+  S.cat = Obs.catLabels(Object.fromEntries([...await S.be.catalogue(), Obs.C25].map(v => [v.name, v])));
   S.zones = await S.be.zones();
   [S.camps, S.stations, S.perm, S.latest, S.sites,
     S.sectors] = await Promise.all([S.be.campaigns(), S.be.stations(), S.be.permStations(), S.be.latest(),

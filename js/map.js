@@ -250,7 +250,10 @@ const markIcon = kind => `<span class="mk ${kind}"><svg aria-hidden="true"><use 
 
 // Repères au même endroit, ou qui se toucheraient à l'écran : écartés, et reliés à leur vrai point par un trait fin.
 // Le marqueur reste au vrai point ; seul son dessin est décalé (css/style.css, .apart).
-const SPREAD_ZOOM = 12.8;      // de plus loin, seuls les repères exactement au même endroit sont un peu écartés, sans trait
+// L'écartement grandit avec le zoom : nul au premier, complet au second. De plus loin, seuls les repères exactement au
+// même endroit sont un peu décalés, côte à côte.
+const SPREAD_ZOOM = [12, 13];
+const SPREAD_MS = 320;       // durée du glissement vers la nouvelle place
 const MARK_PX = 28;          // place gardée à l'écran pour chaque repère
 // pts : [{ x, y }] en pixels -> [{ dx, dy, lx, ly }] : décalage du repère, et bout du trait.
 // Les repères d'un même point restent collés et bougent ensemble, avec un seul trait.
@@ -329,24 +332,45 @@ function createMap(el, cfg, onSelect, onZoom) {
   // vue large : les repères se réduisent à de petits points (css/style.css)
   const far = () => {
     el.classList.toggle('far', map.getZoom() < FAR_ZOOM);
-    el.classList.toggle('spread', map.getZoom() >= SPREAD_ZOOM);
   };
   map.on('zoomend', far); far();
-  const spread = () => {
-    const close = map.getZoom() >= SPREAD_ZOOM, pts = marks.map(({ m }) => map.project(m.getLatLng()));
-    const off = close ? spreadMarks(pts) : pts.map((p, i) => {
-      const l = pts.filter(q => q.equals(p));
-      return { dx: l.length > 1 ? (l.indexOf(p) - (l.length - 1) / 2) * 15 : 0, dy: 0, lx: 0, ly: 0 };
-    });
-    marks.forEach(({ m }, i) => {
-      const e = m.getElement(), { dx, dy, lx, ly } = off[i], on = Math.hypot(dx, dy) > 3;
-      if (!e) return;
-      e.classList.toggle('apart', on);
-      e.style.setProperty('--dx', on ? dx + 'px' : '0px'); e.style.setProperty('--dy', on ? dy + 'px' : '0px');
-      e.querySelectorAll('line').forEach(l => { l.setAttribute('x2', lx); l.setAttribute('y2', ly); });
-    });
+  const place = m => {
+    const e = m.getElement(), { dx, dy, lx, ly } = m.shift;
+    if (!e) return;
+    e.classList.toggle('apart', Math.hypot(dx, dy) > 1);
+    e.style.setProperty('--dx', dx + 'px'); e.style.setProperty('--dy', dy + 'px');
+    e.querySelector('.stalk').style.opacity = Math.min(1, Math.hypot(lx, ly) / 24);      // le trait apparaît en s'allongeant
+    e.querySelectorAll('line').forEach(l => { l.setAttribute('x2', lx); l.setAttribute('y2', ly); });
   };
-  map.on('zoomend', spread);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let frame = 0;
+  // Place les repères pour le zoom z, en glissant depuis leur place actuelle (les nouveaux sont posés directement)
+  const spread = (z = map.getZoom()) => {
+    const pts = marks.map(({ m }) => map.project(m.getLatLng(), z)), [z0, z1] = SPREAD_ZOOM;
+    const t = Math.max(0, Math.min(1, (z - z0) / (z1 - z0))), full = t ? spreadMarks(pts) : null;
+    const todo = [];
+    marks.forEach(({ m }, i) => {
+      const l = pts.filter(q => q.equals(pts[i])), side = z < FAR_ZOOM ? 0 : (l.indexOf(pts[i]) - (l.length - 1) / 2) * 15;
+      const o = full?.[i] || { dx: 0, dy: 0, lx: 0, ly: 0 };
+      const to = { dx: side * (1 - t) + o.dx * t, dy: o.dy * t, lx: o.lx * t, ly: o.ly * t };
+      if (m.shift && !calm.matches && !document.hidden) todo.push({ m, from: { ...m.shift }, to });
+      else { m.shift = to; place(m); }
+    });
+    cancelAnimationFrame(frame);
+    const start = performance.now();
+    const step = now => {
+      const k = Math.max(0, Math.min(1, (now - start) / SPREAD_MS)), s = k * k * (3 - 2 * k);
+      for (const { m, from, to } of todo) {
+        for (const c in to) m.shift[c] = k < 1 ? from[c] + (to[c] - from[c]) * s : to[c];
+        place(m);
+      }
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    if (todo.length) step(start);
+  };
+  let goal = null;                                   // zoom vers lequel les repères glissent déjà
+  map.on('zoomanim', e => { goal = e.zoom; spread(goal); });      // en même temps que la carte
+  map.on('zoomend', () => { if (goal !== map.getZoom()) spread(); goal = null; });
   // Bulles des anneaux : de près, toujours affichées ; de plus loin, cachées (légende comprise) quand tous les
   // anneaux à l'écran ont le même mois et la même maille
   const sameNet = () => {
@@ -381,6 +405,7 @@ function createMap(el, cfg, onSelect, onZoom) {
       if (key === ptKey) return;                        // mêmes points : on garde les repères (et le focus du clavier)
       ptKey = key;
       gPoints.clearLayers();
+      const id = p => [p.cid, p.lat, p.lon, p.cast].join('|'), old = new Map(marks.map(({ m, p }) => [id(p), m.shift]));
       marks = points.map(f => {
         const p = f.properties;
         const m = L.marker(ll(f.geometry.coordinates),
@@ -389,6 +414,8 @@ function createMap(el, cfg, onSelect, onZoom) {
             zIndexOffset: -500 })                       // sous les étiquettes des lacs et les stations
           .on('click', () => onSelect({ cid: p.cid, kind: p.kind, lat: p.lat, lon: p.lon, cast: p.cast }))
           .addTo(gPoints);
+        m.shift = old.get(id(p));                         // un repère redessiné repart de là où il était
+        if (m.shift) place(m);
         return { m, p };
       });
       spread();

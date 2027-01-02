@@ -2,7 +2,7 @@
 (function () {
 const {
   L, createMap, CONFIG, point, esc, pl, TXT, fDate, $, n2, n0, fDT, n1, siteById, S, siteVisits, panelEl,
-  ptsTxt, ficheHash, rows, siteOf, distM, castsOf, profileBins, fewChecked, sortingList, FEW_WHY,
+  ptsTxt, ficheHash, rows, chartRows, C25, c25Note, siteOf, distM, castsOf, profileBins, fewChecked, sortingList, FEW_WHY,
   composition, openCampaign, setTitle
 } = Obs;
 
@@ -108,7 +108,7 @@ async function renderSitePlankton(s, v) {
 async function renderSiteChart(s, v) {
   const el = $('#lchart'); if (!el) return;
   // mesures de chaque sortie faites dans le cercle du lieu, découpées en profils
-  const R = (await Promise.all(v.filter(x => x.c.kind === 'profile').map(x => rows(x.c.id)))).flat()
+  const R = (await Promise.all(v.filter(x => x.c.kind === 'profile').map(x => chartRows(x.c)))).flat()
     .filter(r => r.depth_m != null && r.quality_flag !== 4 && distM(+r.lat, +r.lon, s.lat, s.lon) <= s.radius_m);
   if (!el.isConnected) return;                   // page quittée pendant le chargement
   const vars = [...new Set(R.map(r => r.variable))].filter(x => S.cat[x]);
@@ -125,10 +125,11 @@ async function renderSiteChart(s, v) {
   const zmax = Math.max(...sel.map(r => +r.depth_m)), step = zmax <= 15 ? .5 : zmax <= 120 ? 1 : 5;
   const groups = new Map();
   for (const r of sel) { const k = cast(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-  const traces = [...groups.values()].map(g => {
+  const all = [...groups.values()].map(g => {
     const b = profileBins(g, step), t = g.reduce((a, r) => !a || r.time < a ? r.time : a, null);
     return { name: fDT(t), t, x: b.v, y: b.z, doubtful: b.doubtful };
   }).filter(x => x.x.length).sort((a, b) => a.t < b.t ? -1 : 1);
+  const good = all.filter(x => !x.doubtful), traces = good.length ? good : all;   // un profil tout entier douteux écraserait l'échelle
   Obs.timeProfilesChart(el, traces, `${V.label} (${V.unit})`, V.unit);
   $('#lcap').textContent = L(`${pl(traces.length, 'profile',
     'profile')}, from oldest (light) to most recent (dark). Median per ${n2(step)} m layer${traces.some(x => x.doubtful)
@@ -138,7 +139,8 @@ async function renderSiteChart(s, v) {
       'profil')}, du plus ancien (clair) au plus récent (foncé). Médiane par tranche de ${n2(step)} m${traces.some(x =>
         x.doubtful)
         ? ' ; certains profils n’ont que des mesures douteuses'
-        : ', mesures douteuses exclues'}.`);
+        : ', mesures douteuses exclues'}.`)
+    + (vars.includes(C25.name) && S.lv.startsWith('conductivity') ? c25Note(S.lv) : '');
 }
 
 Object.assign(Obs, {

@@ -211,6 +211,8 @@ time_utc,lat,lon,depth_m,variable,value,unit,instrument_id
   and PFAS compounds in ng/g for lab samples (`pfos`, `pfoa`…).
 - The CSV export of the CTD interface is recognised as is. If the position was not entered,
   it is given in the form.
+- For the Make CTD, whose conductivity is raw, the charts also show it at 25 °C (1.91 % per °C), computed by the site:
+  the files only hold the measured value.
 - **The CTD does not have a pressure sensor yet**: without depth, its measurements are shown
   against time.
 
