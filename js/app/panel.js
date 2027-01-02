@@ -144,6 +144,9 @@ async function renderPanel() {
       `<button data-pv="${esc(v)}" aria-pressed="${v === S.pv}">${esc(S.cat[v].label)}</button>`)
       .join('')}</div>
     <div id="pchart" class="chart"></div>
+    ${c.kind === 'profile' && nSt > 1 ? `<div class="seg" role="group" aria-label="${L('Scale of the chart', 'Échelle du graphique')}">
+      <button data-wide="" aria-pressed="${!S.wideChart}">${L('This profile', 'Ce profil')}</button><button data-wide="1" aria-pressed="${S.wideChart}">${
+        L('All profiles', 'Tous les profils')}</button></div>` : ''}
     <p class="insight" id="insight"></p>
     <p class="note caption" id="pcap"></p></div>
     ${campFoot(c)}`;
@@ -164,7 +167,7 @@ async function renderPanel() {
       const b = profileBins(g, step); if (b.doubtful && k === mainK) doubtful = true;
       return { name: `Station ${i + 1}`, x: b.v, y: b.z, main: k === mainK, doubtful: b.doubtful };
     }).filter(t => t.main || !t.doubtful);   // un autre profil tout entier douteux écraserait l'échelle
-    profileChart(el, profiles, `${V.label} (${V.unit})`, V.unit);
+    profileChart(el, profiles, `${V.label} (${V.unit})`, V.unit, S.wideChart || nSt < 2);
     const mp = profiles.find(t => t.main) || { x: [], y: [] };
     const m = mp.y.map((z, i) => ({ depth_m: z, value: mp.x[i] }));
     let best = null;
@@ -187,11 +190,11 @@ async function renderPanel() {
             : ''}`);
     if (doubtful) el.insertAdjacentHTML('afterend', doubtNote(V.label));
     $('#pcap').textContent = L(`${nSt > 1
-      ? `In orange, this profile; in grey, ${nSt === 2 ? 'the other one' : `the ${nSt - 1} others`}. `
-      : ''}Median per ${n2(step)} m layer${doubtful ? '' : ', doubtful measurements excluded'}.`,
+      ? `In orange, this profile; in grey, ${nSt === 2 ? 'the other one' : `the ${nSt - 1} others`}${S.wideChart ? '' : ', where they fit the scale'}. `
+      : ''}Median per ${n2(step)} m layer, surface layer left out${doubtful ? '' : ', doubtful measurements excluded'}.`,
       `${nSt > 1 ? `En orange, ce profil ; en gris, ${nSt === 2
         ? 'l’autre'
-        : `les ${nSt - 1} autres`}. ` : ''}Médiane par tranche de ${n2(step)} m${doubtful
+        : `les ${nSt - 1} autres`}${S.wideChart ? '' : ', s’ils tiennent dans l’échelle'}. ` : ''}Médiane par tranche de ${n2(step)} m, sans celle de la surface${doubtful
         ? ''
         : ', mesures douteuses exclues'}.`);
   } else {

@@ -203,6 +203,7 @@ function wire() {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.pv) { S.pv = d.pv; renderPanel(); }
+    else if (d.wide != null) { S.wideChart = !!d.wide; renderPanel(); }
     else if (d.pstep) {
       const i = S.profiles.findIndex(p => p.k === $('#psel')?.value) + +d.pstep;
       if (S.profiles[i]) pickProfile(S.profiles[i].k);

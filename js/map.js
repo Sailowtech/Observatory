@@ -250,29 +250,42 @@ const markIcon = kind => `<span class="mk ${kind}"><svg aria-hidden="true"><use 
 
 // Repères au même endroit, ou qui se toucheraient à l'écran : écartés, et reliés à leur vrai point par un trait fin.
 // Le marqueur reste au vrai point ; seul son dessin est décalé (css/style.css, .apart).
-const SPREAD_ZOOM = 12;      // de plus loin, seuls les repères exactement au même endroit sont un peu écartés, sans trait
+const SPREAD_ZOOM = 12.8;      // de plus loin, seuls les repères exactement au même endroit sont un peu écartés, sans trait
 const MARK_PX = 28;          // place gardée à l'écran pour chaque repère
-// pts : [{ x, y }] en pixels -> [{ dx, dy }]
+// pts : [{ x, y }] en pixels -> [{ dx, dy, lx, ly }] : décalage du repère, et bout du trait.
+// Les repères d'un même point restent collés et bougent ensemble, avec un seul trait.
 function spreadMarks(pts) {
   const same = new Map();
-  for (const p of pts) { const k = `${p.x},${p.y}`; same.set(k, [...same.get(k) || [], p]); }
-  const out = pts.map(p => {                         // au même endroit : côte à côte, au-dessus du point
-    const l = same.get(`${p.x},${p.y}`), n = l.length;
-    return n > 1 ? { x: p.x + (l.indexOf(p) - (n - 1) / 2) * 32, y: p.y - 24 } : { x: p.x, y: p.y };
+  pts.forEach((p, i) => { const k = `${p.x},${p.y}`; same.set(k, [...same.get(k) || [], i]); });
+  const groups = [...same.values()].map(ids => {
+    const { x, y } = pts[ids[0]], n = ids.length;
+    return { ids, ax: x, ay: y, x, y: n > 1 ? y - 30 : y, w: n * MARK_PX / 2, h: MARK_PX / 2 };
   });
-  for (let n = 0, moved = true; moved && n < 60; n++) {
+  // éloigne deux rectangles qui se recouvrent, par le plus court chemin ; part : ce que chacun fait du chemin
+  const push = (a, b, part) => {
+    const ox = a.w + b.w - Math.abs(a.x - b.x), oy = a.h + b.h - Math.abs(a.y - b.y);
+    if (ox < .5 || oy < .5) return false;
+    const k = ox < oy ? 'x' : 'y', s = (a[k] <= b[k] ? -1 : 1) * Math.min(ox, oy);
+    a[k] += s * part; b[k] -= s * (1 - part);
+    return true;
+  };
+  const off = g => Math.hypot(g.x - g.ax, g.y - g.ay) > 3;
+  for (let n = 0, moved = true; moved && n < 80; n++) {
     moved = false;
-    out.forEach((a, i) => out.slice(i + 1).forEach(b => {
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (d > MARK_PX - .5) return;
-      const ux = d ? (b.x - a.x) / d : 1, uy = d ? (b.y - a.y) / d : 0, m = (MARK_PX - d) / 2;
-      a.x -= ux * m; a.y -= uy * m; b.x += ux * m; b.y += uy * m;
-      moved = true;
+    groups.forEach((a, i) => groups.forEach((b, j) => {
+      if (i < j && push(a, b, .5)) moved = true;
+      // le vrai point d'un repère décalé doit rester visible
+      if (i !== j && off(b) && push(a, { x: b.ax, y: b.ay, w: 5, h: 5 }, 1)) moved = true;
     }));
   }
-  return out.map((o, i) => ({ dx: Math.round(o.x - pts[i].x), dy: Math.round(o.y - pts[i].y) }));
+  const out = [];
+  for (const g of groups) {
+    const lx = Math.round(g.x - g.ax), ly = Math.round(g.y - g.ay);
+    g.ids.forEach((id, i) => { out[id] = { dx: lx + (i - (g.ids.length - 1) / 2) * (MARK_PX - 2), dy: ly, lx, ly }; });
+  }
+  return out;
 }
-const STALK = '<svg class="stalk" aria-hidden="true"><line/><line/><circle r="3"/></svg>';
+const STALK = '<svg class="stalk" aria-hidden="true"><line/><line/><circle r="4"/></svg>';
 
 // Petite bulle posée sur le bord d'un anneau : mois à gauche, maille du filet à droite
 const bubble = (cls, text) => text ? `<i class="bub ${cls}">${text}</i>` : '';
@@ -323,14 +336,14 @@ function createMap(el, cfg, onSelect, onZoom) {
     const close = map.getZoom() >= SPREAD_ZOOM, pts = marks.map(({ m }) => map.project(m.getLatLng()));
     const off = close ? spreadMarks(pts) : pts.map((p, i) => {
       const l = pts.filter(q => q.equals(p));
-      return { dx: l.length > 1 ? (l.indexOf(p) - (l.length - 1) / 2) * 15 : 0, dy: 0 };
+      return { dx: l.length > 1 ? (l.indexOf(p) - (l.length - 1) / 2) * 15 : 0, dy: 0, lx: 0, ly: 0 };
     });
     marks.forEach(({ m }, i) => {
-      const e = m.getElement(), { dx, dy } = off[i], on = Math.hypot(dx, dy) > 3;
+      const e = m.getElement(), { dx, dy, lx, ly } = off[i], on = Math.hypot(dx, dy) > 3;
       if (!e) return;
       e.classList.toggle('apart', on);
       e.style.setProperty('--dx', on ? dx + 'px' : '0px'); e.style.setProperty('--dy', on ? dy + 'px' : '0px');
-      e.querySelectorAll('line').forEach(l => { l.setAttribute('x2', dx); l.setAttribute('y2', dy); });
+      e.querySelectorAll('line').forEach(l => { l.setAttribute('x2', lx); l.setAttribute('y2', ly); });
     });
   };
   map.on('zoomend', spread);

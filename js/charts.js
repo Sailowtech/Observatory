@@ -39,8 +39,8 @@ function valueAxis(traces, xTitle, unit) {
   return xaxis;
 }
 
-// traces : [{ name, x: valeurs, y: profondeurs, main: bool }]
-function profileChart(el, traces, xTitle, unit) {
+// traces : [{ name, x: valeurs, y: profondeurs, main: bool }]. wide : cadré sur tous les profils, sinon sur le principal
+function profileChart(el, traces, xTitle, unit, wide) {
   const acc = color('--acc'), mute = color('--mute');
   const data = traces.map(t => ({
     type: 'scatter', x: t.x, y: t.y, name: t.name,
@@ -53,9 +53,14 @@ function profileChart(el, traces, xTitle, unit) {
     hovertemplate: `%{x:.2f} ${unit} ${Obs.L ? Obs.L('at', 'à') : 'à'} %{y:.1f} m<extra>${t.name}</extra>`
   }));
   data.sort((a, b) => (a.line.color === acc) - (b.line.color === acc));
-  const xaxis = valueAxis(traces, xTitle, unit);
-  Plotly.react(el, data,
-    layout({ xaxis, yaxis: { title: { text: Obs.L('Depth (m)', 'Profondeur (m)') }, autorange: 'reversed' } }), OPTS);
+  const main = traces.filter(t => t.main && t.x.length), one = !wide && main.length > 0;
+  const xaxis = valueAxis(one ? main : traces, xTitle, unit), yaxis = { title: { text: Obs.L('Depth (m)', 'Profondeur (m)') } };
+  if (one) {
+    const xs = main[0].x.map(Number), lo = Math.min(...xs), hi = Math.max(...xs), z = Math.max(...main[0].y);
+    xaxis.range ||= [lo - (hi - lo) * .08, hi + (hi - lo) * .08];
+    yaxis.range = [z * 1.04, 0];
+  } else yaxis.autorange = 'reversed';
+  Plotly.react(el, data, layout({ xaxis, yaxis }), OPTS);
 }
 
 // traces : [{ name, x: dates ISO, y: valeurs }]

@@ -22,6 +22,7 @@ const S = {
   unit: 'share',            // mode Plancton : 'share' (pourcentage) ou 'conc' (organismes par litre)
   span: 'all',              // période de la carte
   sel: null,                // sélection : { kind, cid, lat, lon… }
+  wideChart: false,         // graphique d'un profil : cadré sur lui (false) ou sur tous ceux de la campagne (true)
   pv: null, sv: null, lv: null,   // grandeur affichée : campagne, station, lieu
   period: '7j',             // période du graphique d'une station
   profiles: null,           // profils ou échantillons que l'on peut faire défiler
@@ -145,7 +146,8 @@ function rows(cid) {
 }
 
 // Profil lisible : médiane par tranche de profondeur (descente, palier et remontée confondus).
-// Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles.
+// Les mesures douteuses ou mauvaises sont écartées, sauf s'il n'y a qu'elles. La tranche de surface aussi : la sonde n'y est
+// pas toujours entièrement dans l'eau.
 function profileBins(rows, step) {
   const good = rows.filter(r => !(+r.quality_flag >= 3));
   const use = (good.length ? good : rows).filter(r => +r.depth_m >= 0);
@@ -160,6 +162,7 @@ function profileBins(rows, step) {
     return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
   };
   const ks = [...bins.keys()].sort((a, b) => a - b);
+  if (ks.length > 2 && ks[0] === 0) ks.shift();
   return { z: ks.map(k => k * step), v: ks.map(k => med(bins.get(k))), doubtful: !good.length && rows.length > 0 };
 }
 
